@@ -1,0 +1,2 @@
+-Trabaja SOLO y unicamente sobre este folder, No toques otros archivos de este equipo NI de ninguna otra carpeta más.
+-Cada respuesta o comentario LO responderás todo en Español.

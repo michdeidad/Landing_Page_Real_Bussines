@@ -1,0 +1,156 @@
+import { eq, desc, and } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/mysql2";
+import { InsertUser, users, catalogItems, InsertCatalogItem, CatalogItem } from "../drizzle/schema";
+import { ENV } from './_core/env';
+
+let _db: ReturnType<typeof drizzle> | null = null;
+
+export async function getDb() {
+  if (!_db && process.env.DATABASE_URL) {
+    try {
+      _db = drizzle(process.env.DATABASE_URL);
+    } catch (error) {
+      console.warn("[Database] Failed to connect:", error);
+      _db = null;
+    }
+  }
+  return _db;
+}
+
+export async function upsertUser(user: InsertUser): Promise<void> {
+  if (!user.openId) {
+    throw new Error("User openId is required for upsert");
+  }
+
+  const db = await getDb();
+  if (!db) {
+    console.warn("[Database] Cannot upsert user: database not available");
+    return;
+  }
+
+  try {
+    const values: InsertUser = {
+      openId: user.openId,
+    };
+    const updateSet: Record<string, unknown> = {};
+
+    const textFields = ["name", "email", "loginMethod"] as const;
+    type TextField = (typeof textFields)[number];
+
+    const assignNullable = (field: TextField) => {
+      const value = user[field];
+      if (value === undefined) return;
+      const normalized = value ?? null;
+      values[field] = normalized;
+      updateSet[field] = normalized;
+    };
+
+    textFields.forEach(assignNullable);
+
+    if (user.lastSignedIn !== undefined) {
+      values.lastSignedIn = user.lastSignedIn;
+      updateSet.lastSignedIn = user.lastSignedIn;
+    }
+    if (user.role !== undefined) {
+      values.role = user.role;
+      updateSet.role = user.role;
+    } else if (user.openId === ENV.ownerOpenId) {
+      values.role = 'admin';
+      updateSet.role = 'admin';
+    }
+
+    if (!values.lastSignedIn) {
+      values.lastSignedIn = new Date();
+    }
+
+    if (Object.keys(updateSet).length === 0) {
+      updateSet.lastSignedIn = new Date();
+    }
+
+    await db.insert(users).values(values).onDuplicateKeyUpdate({
+      set: updateSet,
+    });
+  } catch (error) {
+    console.error("[Database] Failed to upsert user:", error);
+    throw error;
+  }
+}
+
+export async function getUserByOpenId(openId: string) {
+  const db = await getDb();
+  if (!db) {
+    console.warn("[Database] Cannot get user: database not available");
+    return undefined;
+  }
+
+  const result = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
+  return result.length > 0 ? result[0] : undefined;
+}
+
+// -------------------------------------------------------------
+// Catalog Queries & Mutations
+// -------------------------------------------------------------
+
+export async function getCatalogItems(filters?: {
+  category?: CatalogItem["category"] | "all";
+  style?: CatalogItem["style"] | "all";
+}) {
+  const db = await getDb();
+  if (!db) return [];
+
+  const conditions = [];
+  if (filters?.category && filters.category !== "all") {
+    conditions.push(eq(catalogItems.category, filters.category));
+  }
+  if (filters?.style && filters.style !== "all") {
+    conditions.push(eq(catalogItems.style, filters.style));
+  }
+
+  if (conditions.length > 0) {
+    return await db
+      .select()
+      .from(catalogItems)
+      .where(and(...conditions))
+      .orderBy(desc(catalogItems.featured), desc(catalogItems.createdAt));
+  }
+
+  return await db
+    .select()
+    .from(catalogItems)
+    .orderBy(desc(catalogItems.featured), desc(catalogItems.createdAt));
+}
+
+export async function getCatalogItemById(id: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(catalogItems).where(eq(catalogItems.id, id)).limit(1);
+  return result[0];
+}
+
+export async function createCatalogItem(item: InsertCatalogItem) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not connected");
+  const result = await db.insert(catalogItems).values(item);
+  return result;
+}
+
+export async function deleteCatalogItem(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not connected");
+  await db.delete(catalogItems).where(eq(catalogItems.id, id));
+  return { success: true };
+}
+
+export async function updateCatalogItem(id: number, patch: Partial<InsertCatalogItem>) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not connected");
+  await db.update(catalogItems).set(patch).where(eq(catalogItems.id, id));
+  return { success: true };
+}
+
+export async function toggleFeaturedCatalogItem(id: number, featured: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not connected");
+  await db.update(catalogItems).set({ featured }).where(eq(catalogItems.id, id));
+  return { success: true };
+}

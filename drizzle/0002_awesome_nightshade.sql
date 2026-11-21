@@ -1,0 +1,1 @@
+ALTER TABLE `catalog_items` ADD `tapeteType` enum('termoformado_3d','normal');
