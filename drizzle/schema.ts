@@ -33,7 +33,8 @@ export const catalogItems = mysqlTable("catalog_items", {
     "volantes",
     "puertas",
     "techo",
-    "piso_accesorios",
+    "tapetes",
+    "accesorios",
   ]).notNull(),
   // Visual style
   style: mysqlEnum("style", [
@@ -41,9 +42,9 @@ export const catalogItems = mysqlTable("catalog_items", {
     "ejecutivo_elegante",
     "personalizado_custom",
   ]).notNull(),
-  // Tapete classification (only applies to category "piso_accesorios")
+  // Tapete classification (only applies to category "tapetes")
   tapeteType: mysqlEnum("tapeteType", ["termoformado_3d", "normal"]),
-  // Materials and tags (comma-separated or descriptive, e.g. "Sintético, Vinil Cuero, Piso toyota, atrapamugre")
+  // Materials and tags (comma-separated or descriptive, e.g. "Sintético, Vinil Cuero, atrapamugre")
   materials: varchar("materials", { length: 255 }),
   tags: varchar("tags", { length: 255 }),
   featured: int("featured").default(0).notNull(), // 1 for highlight in Hero/Showcase

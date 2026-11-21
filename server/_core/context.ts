@@ -1,6 +1,10 @@
 import type { CreateExpressContextOptions } from "@trpc/server/adapters/express";
 import type { User } from "../../drizzle/schema";
-import { sdk } from "./sdk";
+import {
+  buildLocalAdminUser,
+  readAdminSessionCookie,
+  verifyAdminSession,
+} from "./adminAuth";
 
 export type TrpcContext = {
   req: CreateExpressContextOptions["req"];
@@ -14,9 +18,16 @@ export async function createContext(
   let user: User | null = null;
 
   try {
-    user = await sdk.authenticateRequest(opts.req);
+    const session = await verifyAdminSession(readAdminSessionCookie(opts.req));
+    if (session) {
+      user = buildLocalAdminUser(session);
+    }
   } catch (error) {
-    // Authentication is optional for public procedures.
+    // Una cookie inválida o un secreto faltante no deben romper las rutas públicas.
+    console.error(
+      "[Auth] No se pudo validar la sesión de administrador:",
+      error
+    );
     user = null;
   }
 

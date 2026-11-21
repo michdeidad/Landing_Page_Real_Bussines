@@ -3,7 +3,6 @@ import express from "express";
 import path from "node:path";
 import { createServer } from "http";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
-import { registerOAuthRoutes } from "./oauth";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
@@ -18,7 +17,9 @@ async function startServer() {
 
   app.use((_req, res, next) => {
     const isDevelopment = process.env.NODE_ENV === "development";
-    for (const [header, value] of Object.entries(getSecurityHeaders(isDevelopment))) {
+    for (const [header, value] of Object.entries(
+      getSecurityHeaders(isDevelopment)
+    )) {
       res.setHeader(header, value);
     }
     next();
@@ -34,12 +35,14 @@ async function startServer() {
 
   // Legacy local files only. New catalog images are uploaded to the object bucket.
   const uploadsDir = getUploadsDir();
-  app.use("/uploads", express.static(uploadsDir, {
-    maxAge: "7d",
-    immutable: true,
-  }));
+  app.use(
+    "/uploads",
+    express.static(uploadsDir, {
+      maxAge: "7d",
+      immutable: true,
+    })
+  );
 
-  registerOAuthRoutes(app);
   // tRPC API
   app.use(
     "/api/trpc",
@@ -56,7 +59,7 @@ async function startServer() {
   }
 
   const port = Number.parseInt(process.env.PORT || "3000", 10);
-  server.on("error", (error) => {
+  server.on("error", error => {
     console.error(`[Server] Could not bind to port ${port}:`, error);
     process.exit(1);
   });

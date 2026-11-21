@@ -1,7 +1,12 @@
 import { eq, desc, and } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { InsertUser, users, catalogItems, InsertCatalogItem, CatalogItem } from "../drizzle/schema";
-import { ENV } from './_core/env';
+import {
+  InsertUser,
+  users,
+  catalogItems,
+  InsertCatalogItem,
+  CatalogItem,
+} from "../drizzle/schema";
 
 let _db: ReturnType<typeof drizzle> | null = null;
 
@@ -54,9 +59,6 @@ export async function upsertUser(user: InsertUser): Promise<void> {
     if (user.role !== undefined) {
       values.role = user.role;
       updateSet.role = user.role;
-    } else if (user.openId === ENV.ownerOpenId) {
-      values.role = 'admin';
-      updateSet.role = 'admin';
     }
 
     if (!values.lastSignedIn) {
@@ -83,7 +85,11 @@ export async function getUserByOpenId(openId: string) {
     return undefined;
   }
 
-  const result = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
+  const result = await db
+    .select()
+    .from(users)
+    .where(eq(users.openId, openId))
+    .limit(1);
   return result.length > 0 ? result[0] : undefined;
 }
 
@@ -120,10 +126,26 @@ export async function getCatalogItems(filters?: {
     .orderBy(desc(catalogItems.featured), desc(catalogItems.createdAt));
 }
 
+/** Solo los trabajos marcados como destacados (featured = 1) para el Hero. */
+export async function getFeaturedCatalogItems() {
+  const db = await getDb();
+  if (!db) return [];
+
+  return await db
+    .select()
+    .from(catalogItems)
+    .where(eq(catalogItems.featured, 1))
+    .orderBy(desc(catalogItems.createdAt));
+}
+
 export async function getCatalogItemById(id: number) {
   const db = await getDb();
   if (!db) return undefined;
-  const result = await db.select().from(catalogItems).where(eq(catalogItems.id, id)).limit(1);
+  const result = await db
+    .select()
+    .from(catalogItems)
+    .where(eq(catalogItems.id, id))
+    .limit(1);
   return result[0];
 }
 
@@ -141,7 +163,10 @@ export async function deleteCatalogItem(id: number) {
   return { success: true };
 }
 
-export async function updateCatalogItem(id: number, patch: Partial<InsertCatalogItem>) {
+export async function updateCatalogItem(
+  id: number,
+  patch: Partial<InsertCatalogItem>
+) {
   const db = await getDb();
   if (!db) throw new Error("Database not connected");
   await db.update(catalogItems).set(patch).where(eq(catalogItems.id, id));
@@ -151,6 +176,9 @@ export async function updateCatalogItem(id: number, patch: Partial<InsertCatalog
 export async function toggleFeaturedCatalogItem(id: number, featured: number) {
   const db = await getDb();
   if (!db) throw new Error("Database not connected");
-  await db.update(catalogItems).set({ featured }).where(eq(catalogItems.id, id));
+  await db
+    .update(catalogItems)
+    .set({ featured })
+    .where(eq(catalogItems.id, id));
   return { success: true };
 }
