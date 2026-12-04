@@ -173,6 +173,15 @@
   50% { box-shadow: 0 0 30px rgba(255, 30, 39, 0.48); }
 }
 
+/* Ocultar barra de desplazamiento en tiras horizontales (nav strip) */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* ========================================================= */
 /* Animación fluida de acercamiento en fotos (Destacados y Catálogo) */
 /* ========================================================= */
@@ -207,8 +216,10 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
   }
 }

@@ -1,13 +1,21 @@
 // Object storage for catalog images (S3-compatible, including Cloudflare R2).
 // The database stores only the public URL. Image bytes never go into MySQL.
+//
+// El driver se elige solo según las variables de entorno:
+// - Si TODAS las variables R2_* están configuradas, las imágenes se suben al bucket.
+// - Si no, se guardan tal cual (bytes originales, sin recorte, redimensión ni
+//   recompresión) en `uploads/` y se sirven desde `/uploads/<key>`.
+// Para pasar a R2 (o cualquier proveedor S3-compatible) después, basta con
+// definir las variables R2_*: no hay que cambiar código.
 
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-// Legacy files uploaded before the bucket migration. New uploads do not write here.
+// Archivos locales: almacenamiento temporal mientras R2 no esté configurado.
 const UPLOADS_DIR = path.resolve(import.meta.dirname, "..", "uploads");
+const UPLOADS_URL_PREFIX = "/uploads";
 
 if (!fs.existsSync(UPLOADS_DIR)) {
   fs.mkdirSync(UPLOADS_DIR, { recursive: true });
@@ -46,6 +54,17 @@ export function readObjectStorageConfig(): ObjectStorageConfig {
   }
 
   return { endpoint, accessKeyId, secretAccessKey, bucket, publicUrl };
+}
+
+/** Indica si el bucket está completamente configurado (sin lanzar errores). */
+export function isObjectStorageConfigured(): boolean {
+  return Boolean(
+    process.env.R2_ENDPOINT?.trim() &&
+      process.env.R2_ACCESS_KEY_ID?.trim() &&
+      process.env.R2_SECRET_ACCESS_KEY?.trim() &&
+      process.env.R2_BUCKET_NAME?.trim() &&
+      process.env.R2_PUBLIC_URL?.trim()
+  );
 }
 
 let client: S3Client | null = null;
@@ -103,14 +122,58 @@ export function publicObjectUrl(key: string, publicBase: string): string {
   return `${publicBase.replace(/\/+$/, "")}/${encoded}`;
 }
 
+/** URL pública de un archivo guardado en `uploads/`. */
+export function localObjectUrl(key: string): string {
+  const encoded = normalizeKey(key)
+    .split("/")
+    .map((segment) => encodeURIComponent(segment))
+    .join("/");
+  return `${UPLOADS_URL_PREFIX}/${encoded}`;
+}
+
+function localObjectPath(key: string): string {
+  return path.join(UPLOADS_DIR, ...normalizeKey(key).split("/"));
+}
+
+/**
+ * Guarda los bytes originales en disco, sin recortar, redimensionar ni
+ * recomprimir la imagen. Devuelve la URL pública relativa (`/uploads/...`).
+ */
+async function storagePutLocal(
+  key: string,
+  body: Buffer,
+): Promise<{ key: string; url: string }> {
+  const target = localObjectPath(key);
+  try {
+    await fs.promises.mkdir(path.dirname(target), { recursive: true });
+    await fs.promises.writeFile(target, body);
+  } catch (error) {
+    console.error(
+      "[Storage] No se pudo guardar la imagen en disco:",
+      error instanceof Error ? error.name : "Error",
+    );
+    throw new ObjectStorageError(
+      "No se pudo guardar la imagen en el servidor.",
+      "UPLOAD_FAILED",
+    );
+  }
+  return { key, url: localObjectUrl(key) };
+}
+
 export async function storagePut(
   relKey: string,
   data: Buffer | Uint8Array | string,
   contentType = "application/octet-stream",
 ): Promise<{ key: string; url: string }> {
-  const config = readObjectStorageConfig();
   const key = uniqueObjectKey(relKey);
   const body = typeof data === "string" ? Buffer.from(data) : Buffer.from(data);
+
+  // Sin R2 configurado, el respaldo es el disco local (mismos bytes originales).
+  if (!isObjectStorageConfigured()) {
+    return storagePutLocal(key, body);
+  }
+
+  const config = readObjectStorageConfig();
 
   try {
     await getClient(config).send(
@@ -136,6 +199,16 @@ export async function storagePut(
 export async function storageGet(relKey: string): Promise<{ key: string; url: string }> {
   if (/^https?:\/\//i.test(relKey)) {
     return { key: relKey, url: relKey };
+  }
+
+  if (relKey.startsWith(`${UPLOADS_URL_PREFIX}/`)) {
+    const key = normalizeKey(relKey.slice(UPLOADS_URL_PREFIX.length));
+    return { key, url: localObjectUrl(key) };
+  }
+
+  if (!isObjectStorageConfigured()) {
+    const key = normalizeKey(relKey);
+    return { key, url: localObjectUrl(key) };
   }
 
   const config = readObjectStorageConfig();

@@ -18,7 +18,8 @@ export { verifyAdminSecretHash } from "./_core/adminAuth";
 /**
  * Resolves the final public image URL for a catalog item.
  * Accepts an already-hosted URL (kept as-is) or a base64 upload that is sent
- * to object storage. When editing, `fallbackUrl` keeps the current image.
+ * to the configured storage (R2 bucket or local `uploads/` fallback). When
+ * editing, `fallbackUrl` keeps the current image.
  */
 async function resolveCatalogImageUrl(
   input: { title: string; imageUrl?: string; imageData?: string },
@@ -89,8 +90,8 @@ async function resolveCatalogImageUrl(
           code: "INTERNAL_SERVER_ERROR",
           message:
             error.code === "NOT_CONFIGURED"
-              ? "El almacenamiento de imágenes no está configurado. Revisa las variables R2_* del servidor."
-              : "No se pudo subir la imagen al bucket. Inténtalo de nuevo.",
+              ? "El almacenamiento de imágenes no está disponible. Revisa las variables R2_* del servidor."
+              : "No se pudo guardar la imagen. Inténtalo de nuevo.",
         });
       }
       throw error;

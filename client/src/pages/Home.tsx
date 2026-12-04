@@ -1,11 +1,11 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useTheme } from "@/contexts/ThemeContext";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import BackgroundParticles from "@/components/BackgroundParticles";
 import FeaturedCarousel from "@/components/FeaturedCarousel";
@@ -21,6 +21,8 @@ import {
   Zap,
   Eye,
   ArrowRight,
+  ChevronLeft,
+  ChevronRight,
   MapPin,
   Clock,
   Phone,
@@ -39,8 +41,20 @@ import {
   MonitorPlay,
   ShoppingBag,
   Package,
+  Menu,
+  X,
 } from "lucide-react";
 import { categoryLabel } from "@/lib/catalog";
+
+const NAV_LINKS: Array<{ href: string; label: string; icon?: boolean }> = [
+  { href: "#inicio", label: "Inicio" },
+  { href: "#nosotros", label: "Quiénes Somos" },
+  { href: "#catalogo", label: "Catálogo" },
+  { href: "#accesorios", label: "Accesorios" },
+  { href: "#comparativa", label: "Forros vs Tapicería", icon: true },
+  { href: "#servicios", label: "Servicios & Proceso" },
+  { href: "#contacto", label: "Ubicación" },
+];
 
 export default function Home() {
   const { theme, toggleTheme } = useTheme();
@@ -54,6 +68,44 @@ export default function Home() {
     "all" | "termoformado_3d" | "normal"
   >("all");
 
+  // Mobile / tablet navigation menu
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Barra de enlaces: detección de desbordamiento y flechas de desplazamiento
+  const navRef = useRef<HTMLElement | null>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
+  const syncNavScroll = useCallback(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const maxScroll = nav.scrollWidth - nav.clientWidth;
+    setCanScrollLeft(maxScroll > 1 && nav.scrollLeft > 1);
+    setCanScrollRight(maxScroll > 1 && nav.scrollLeft < maxScroll - 1);
+  }, []);
+
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    syncNavScroll();
+    nav.addEventListener("scroll", syncNavScroll, { passive: true });
+    const observer = new ResizeObserver(syncNavScroll);
+    observer.observe(nav);
+    window.addEventListener("resize", syncNavScroll);
+    return () => {
+      nav.removeEventListener("scroll", syncNavScroll);
+      observer.disconnect();
+      window.removeEventListener("resize", syncNavScroll);
+    };
+  }, [syncNavScroll]);
+
+  const scrollNav = (direction: 1 | -1) => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const amount = Math.max(120, Math.round(nav.clientWidth * 0.6));
+    nav.scrollBy({ left: direction * amount, behavior: "smooth" });
+  };
+
   // Lightbox Modal State
   const [activeItem, setActiveItem] = useState<any | null>(null);
   const [favoriteIds, setFavoriteIds] = useState<number[]>([]);
@@ -61,6 +113,15 @@ export default function Home() {
 
   useEffect(() => {
     setFavoriteIds(readSavedFavorites().map(favorite => favorite.itemId));
+  }, []);
+
+  // Si el menú móvil está abierto y la ventana crece a escritorio, se cierra.
+  useEffect(() => {
+    const closeOnDesktop = () => {
+      if (window.innerWidth >= 1024) setMobileMenuOpen(false);
+    };
+    window.addEventListener("resize", closeOnDesktop);
+    return () => window.removeEventListener("resize", closeOnDesktop);
   }, []);
 
   // TRPC Query for Catalog with Filters
@@ -136,83 +197,106 @@ export default function Home() {
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground transition-colors duration-300 relative selection:bg-primary selection:text-white w-full overflow-x-hidden">
+    <div className="min-h-screen bg-background text-foreground transition-colors duration-300 relative selection:bg-primary selection:text-white w-full overflow-x-hidden overflow-x-clip">
       {/* Background Particles Canvas with Balanced Sporty Reddish Gradients across 100% viewport */}
       <BackgroundParticles />
 
       {/* ========================================================= */}
       {/* HEADER / NAVEGACIÓN */}
       {/* ========================================================= */}
-      <header className="sticky top-0 z-50 backdrop-blur-md bg-background/85 border-b border-border transition-all w-full">
-        <div className="mx-auto flex h-20 w-full max-w-[1440px] items-center justify-between px-5 sm:px-8 lg:px-12 2xl:px-16">
+      <header className="sticky top-0 z-50 bg-background border-b border-border transition-all w-full">
+        <div className="mx-auto flex h-20 w-full max-w-full min-w-0 items-center justify-between gap-3 xl:gap-5 px-5 sm:px-6 lg:px-8 xl:px-10">
           {/* Logo Neón */}
-          <a href="#" className="flex items-center space-x-3 group shrink-0">
-            <div className="w-10 h-10 rounded-xl bg-primary flex items-center justify-center text-white shadow-[0_0_20px_rgba(255,30,39,0.6)] group-hover:shadow-[0_0_30px_rgba(255,30,39,0.9)] transition-all">
-              <Zap className="w-6 h-6 fill-white" />
+          <a
+            href="#"
+            onClick={() => setMobileMenuOpen(false)}
+            className="flex min-w-0 items-center space-x-2 sm:space-x-3 group shrink-0"
+          >
+            <div className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-primary flex items-center justify-center text-white shadow-[0_0_20px_rgba(255,30,39,0.6)] group-hover:shadow-[0_0_30px_rgba(255,30,39,0.9)] transition-all">
+              <Zap className="w-5 h-5 sm:w-6 sm:h-6 fill-white" />
             </div>
-            <div>
-              <span className="font-brand font-black text-xl lg:text-2xl tracking-wider text-foreground block leading-none">
-                FORROS <span className="text-primary glow-text">DYNAMIC</span>
-              </span>
-              <span className="text-xs sm:text-sm font-mono tracking-wider text-muted-foreground uppercase">
-                Versatilidad · Calidad · Protección
-              </span>
-            </div>
+            <span className="font-brand font-black text-base min-[380px]:text-lg sm:text-xl lg:text-2xl tracking-wider text-foreground leading-none whitespace-nowrap">
+              FORROS <span className="text-primary glow-text">DYNAMIC</span>
+            </span>
           </a>
 
-          {/* Nav Links Desktop */}
-          <nav className="hidden md:flex items-center space-x-6 lg:space-x-8 text-sm lg:text-base font-semibold tracking-wide">
-            <a href="#inicio" className="hover:text-primary transition-colors">
-              Inicio
-            </a>
-            <a
-              href="#nosotros"
-              className="hover:text-primary transition-colors"
+          {/* Nav Links Desktop: carril deslizable con flechas hermanas */}
+          <div className="flex flex-1 min-w-0 items-center gap-1">
+            <button
+              type="button"
+              aria-label="Ver enlaces anteriores"
+              aria-hidden={!canScrollLeft}
+              tabIndex={canScrollLeft ? 0 : -1}
+              onClick={() => scrollNav(-1)}
+              className={
+                "hidden lg:flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-primary/50 bg-background text-primary shadow-[0_0_10px_rgba(255,30,39,0.35)] transition-all hover:bg-primary hover:text-white " +
+                (canScrollLeft
+                  ? "visible opacity-100"
+                  : "invisible opacity-0 pointer-events-none")
+              }
             >
-              Quiénes Somos
-            </a>
-            <a
-              href="#catalogo"
-              className="hover:text-primary transition-colors"
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+
+            <div className="relative flex flex-1 min-w-0">
+              <nav
+                ref={navRef}
+                aria-label="Navegación principal"
+                className="hidden lg:flex flex-1 min-w-0 overflow-x-auto no-scrollbar scroll-smooth items-center justify-between whitespace-nowrap gap-6 lg:gap-8 text-sm lg:text-base font-semibold tracking-wide px-1"
+              >
+                {NAV_LINKS.map(link => (
+                  <a
+                    key={link.href}
+                    href={link.href}
+                    className="hover:text-primary transition-colors flex items-center gap-1.5 text-foreground shrink-0 whitespace-nowrap"
+                  >
+                    {link.icon && <Sparkles className="w-4 h-4 shrink-0 text-primary" />}
+                    <span>{link.label}</span>
+                  </a>
+                ))}
+              </nav>
+
+              {canScrollLeft && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 left-0 w-8 xl:w-10 bg-gradient-to-r from-background via-background/90 to-transparent"
+                />
+              )}
+
+              {canScrollRight && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 right-0 w-8 xl:w-10 bg-gradient-to-l from-background via-background/90 to-transparent"
+                />
+              )}
+            </div>
+
+            <button
+              type="button"
+              aria-label="Ver más enlaces"
+              aria-hidden={!canScrollRight}
+              tabIndex={canScrollRight ? 0 : -1}
+              onClick={() => scrollNav(1)}
+              className={
+                "hidden lg:flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-primary/50 bg-background text-primary shadow-[0_0_10px_rgba(255,30,39,0.35)] transition-all hover:bg-primary hover:text-white " +
+                (canScrollRight
+                  ? "visible opacity-100"
+                  : "invisible opacity-0 pointer-events-none")
+              }
             >
-              Catálogo
-            </a>
-            <a
-              href="#accesorios"
-              className="hover:text-primary transition-colors"
-            >
-              Accesorios
-            </a>
-            <a
-              href="#comparativa"
-              className="hover:text-primary transition-colors flex items-center space-x-1.5 text-foreground"
-            >
-              <Sparkles className="w-4 h-4 text-primary" />
-              <span>Forros vs Tapicería</span>
-            </a>
-            <a
-              href="#servicios"
-              className="hover:text-primary transition-colors"
-            >
-              Servicios & Proceso
-            </a>
-            <a
-              href="#contacto"
-              className="hover:text-primary transition-colors"
-            >
-              Ubicación
-            </a>
-          </nav>
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
 
           {/* Action Header Group */}
-          <div className="flex items-center space-x-3 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0 min-w-0">
             {/* Theme Toggle Button */}
             {toggleTheme && (
               <Button
                 variant="outline"
                 size="icon"
                 onClick={toggleTheme}
-                className="rounded-xl border-border bg-card/60 hover:border-primary/50 text-foreground transition-all h-10 w-10"
+                className="rounded-xl border-border bg-card/60 hover:border-primary/50 text-foreground transition-all h-10 w-10 hidden sm:inline-flex shrink-0"
                 title={
                   theme === "dark"
                     ? "Cambiar a Modo Claro (Titanium)"
@@ -232,29 +316,132 @@ export default function Home() {
               href={generateWhatsAppDirect()}
               target="_blank"
               rel="noopener noreferrer"
-              className="hidden sm:inline-block"
+              className="hidden sm:inline-block shrink-0 min-w-0"
             >
-              <Button className="cyber-button bg-primary hover:bg-primary/90 text-white font-heading font-bold text-xs sm:text-sm lg:text-base uppercase px-5 sm:px-6 py-2.5 sm:py-3 shadow-[0_0_20px_rgba(255,30,39,0.45)] hover:shadow-[0_0_30px_rgba(255,30,39,0.7)] transition-all">
-                <MessageSquare className="w-4 h-4 mr-2" />
-                Cotizar por WhatsApp
+              <Button className="cyber-button bg-primary hover:bg-primary/90 text-white font-heading font-bold text-xs sm:text-sm 2xl:text-base uppercase px-3 sm:px-4 xl:px-6 py-2.5 sm:py-3 shadow-[0_0_20px_rgba(255,30,39,0.45)] hover:shadow-[0_0_30px_rgba(255,30,39,0.7)] transition-all whitespace-nowrap shrink-0 min-w-0">
+                <MessageSquare className="w-4 h-4 mr-2 shrink-0" />
+                <span className="min-w-0 truncate">Cotizar por WhatsApp</span>
               </Button>
             </a>
+
+            {/* Menú móvil: solo por debajo de lg (la barra de enlaces aparece desde 1024px) */}
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={() => setMobileMenuOpen(open => !open)}
+              aria-label={
+                mobileMenuOpen
+                  ? "Cerrar menú de navegación"
+                  : "Abrir menú de navegación"
+              }
+              aria-expanded={mobileMenuOpen}
+              aria-controls="menu-responsive"
+              className="lg:hidden rounded-xl border-border bg-card/60 hover:border-primary/50 text-foreground h-10 w-10 shrink-0"
+            >
+              {mobileMenuOpen ? (
+                <X className="w-5 h-5" />
+              ) : (
+                <Menu className="w-5 h-5" />
+              )}
+            </Button>
+          </div>
+        </div>
+
+        {/* Menú desplegable: móvil, tablet y portátiles pequeños */}
+        <div
+          id="menu-responsive"
+          className={
+            "lg:hidden grid bg-background transition-all duration-[600ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none " +
+            (mobileMenuOpen
+              ? "grid-rows-[1fr] opacity-100 pointer-events-auto"
+              : "grid-rows-[0fr] opacity-0 pointer-events-none")
+          }
+        >
+          {/*
+            La animación va sobre la fila del grid (0fr → 1fr), así el alto real
+            se abre y se cierra de forma continua. El recorte queda en este
+            contenedor interno y el borde inferior del header nunca se corta.
+          */}
+          <div className="min-h-0 overflow-hidden">
+            <nav className="mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-10 pt-4 pb-8 border-t border-border flex flex-col gap-1 max-h-[calc(100dvh-5.5rem)] overflow-y-auto">
+              {NAV_LINKS.map((link, i) => (
+                <a
+                  key={link.href}
+                  href={link.href}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={
+                    "flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm sm:text-base font-semibold " +
+                    "hover:bg-primary/10 hover:text-primary transition-colors " +
+                    "opacity-0 translate-y-2 transition-all duration-300 ease-out " +
+                    (mobileMenuOpen ? "opacity-100 translate-y-0" : "")
+                  }
+                  style={{ transitionDelay: mobileMenuOpen ? `${i * 40}ms` : "0ms" }}
+                >
+                  {link.icon && (
+                    <Sparkles className="w-4 h-4 shrink-0 text-primary" />
+                  )}
+                  {link.label}
+                </a>
+              ))}
+              {toggleTheme && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    toggleTheme();
+                    setMobileMenuOpen(false);
+                  }}
+                  className={
+                    "sm:hidden flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold text-left " +
+                    "hover:bg-primary/10 hover:text-primary transition-colors " +
+                    "opacity-0 translate-y-2 transition-all duration-300 ease-out " +
+                    (mobileMenuOpen ? "opacity-100 translate-y-0" : "")
+                  }
+                  style={{ transitionDelay: mobileMenuOpen ? "280ms" : "0ms" }}
+                >
+                  {theme === "dark" ? (
+                    <Sun className="w-4 h-4 shrink-0 text-amber-400" />
+                  ) : (
+                    <Moon className="w-4 h-4 shrink-0 text-primary" />
+                  )}
+                  {theme === "dark"
+                    ? "Cambiar a modo claro"
+                    : "Cambiar a modo oscuro"}
+                </button>
+              )}
+              <a
+                href={generateWhatsAppDirect()}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setMobileMenuOpen(false)}
+                className={
+                  "sm:hidden mt-2 " +
+                  "opacity-0 translate-y-2 transition-all duration-300 ease-out " +
+                  (mobileMenuOpen ? "opacity-100 translate-y-0" : "")
+                }
+                style={{ transitionDelay: mobileMenuOpen ? "320ms" : "0ms" }}
+              >
+                <Button className="cyber-button w-full bg-primary hover:bg-primary/90 text-white font-heading font-bold text-sm uppercase px-5 py-3 shadow-[0_0_20px_rgba(255,30,39,0.45)]">
+                  <MessageSquare className="w-4 h-4 mr-2" />
+                  Cotizar por WhatsApp
+                </Button>
+              </a>
+            </nav>
           </div>
         </div>
       </header>
 
-      <main className="relative z-10 w-full overflow-x-hidden">
+      <main className="relative z-10 w-full overflow-x-hidden overflow-x-clip">
         {/* ========================================================= */}
         {/* HERO SECTION */}
         {/* ========================================================= */}
         <section
           id="inicio"
-          className="pt-12 pb-20 md:pt-20 md:pb-32 overflow-hidden relative w-full"
+          className="pt-12 pb-20 md:pt-20 md:pb-32 overflow-hidden overflow-x-clip relative w-full"
         >
-          <div className="mx-auto w-full max-w-[1440px] px-5 sm:px-8 lg:px-12 2xl:px-16">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 xl:gap-16 items-center">
+          <div className="mx-auto w-full max-w-[1440px] px-5 sm:px-8 lg:px-12 2xl:px-16 overflow-x-clip">
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-10 xl:gap-16 items-center overflow-x-clip">
               {/* Left Column: Headlines & Call to Actions */}
-              <div className="lg:col-span-7 space-y-6 text-left">
+              <div className="xl:col-span-7 space-y-6 text-left min-w-0">
                 {/* Brand Slogan Badge */}
                 <div className="inline-flex items-center space-x-2 px-4 py-2 sm:px-5 sm:py-2.5 rounded-full border border-primary/30 bg-primary/10 text-primary font-mono text-sm sm:text-base lg:text-lg font-semibold uppercase tracking-wider backdrop-blur shadow-sm">
                   <span className="w-2.5 h-2.5 rounded-full bg-primary animate-ping" />
@@ -262,7 +449,7 @@ export default function Home() {
                 </div>
 
                 {/* Main Headline */}
-                <h1 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl xl:text-[5rem] font-black font-heading leading-[1.08] tracking-tight uppercase">
+                <h1 className="text-[clamp(1.85rem,8vw,2.25rem)] sm:text-5xl md:text-6xl xl:text-[4.5rem] 2xl:text-[5rem] font-black font-heading leading-[1.08] tracking-tight uppercase break-words">
                   Transformamos el interior de tu vehículo{" "}
                   <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary via-red-600 to-foreground dark:via-red-500">
                     a otro nivel
@@ -298,28 +485,28 @@ export default function Home() {
                 </div>
 
                 {/* Trust Badges */}
-                <div className="pt-8 border-t border-border/60 grid grid-cols-3 gap-6 text-left">
-                  <div>
-                    <div className="font-heading font-black text-3xl sm:text-4xl lg:text-5xl text-primary">
+                <div className="pt-8 border-t border-border/60 grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-6 text-left">
+                  <div className="flex items-baseline justify-between gap-4 sm:block min-w-0">
+                    <div className="font-heading font-black text-3xl sm:text-4xl 2xl:text-5xl text-primary shrink-0">
                       100%
                     </div>
-                    <div className="text-sm sm:text-base lg:text-lg text-muted-foreground uppercase font-mono font-medium mt-1">
+                    <div className="text-sm sm:text-base lg:text-lg text-muted-foreground uppercase font-mono font-medium sm:mt-1 text-right sm:text-left">
                       Moldes a Medida
                     </div>
                   </div>
-                  <div>
-                    <div className="font-heading font-black text-3xl sm:text-4xl lg:text-5xl text-foreground">
+                  <div className="flex items-baseline justify-between gap-4 sm:block min-w-0">
+                    <div className="font-heading font-black text-3xl sm:text-4xl 2xl:text-5xl text-foreground shrink-0">
                       +5 Años
                     </div>
-                    <div className="text-sm sm:text-base lg:text-lg text-muted-foreground uppercase font-mono font-medium mt-1">
+                    <div className="text-sm sm:text-base lg:text-lg text-muted-foreground uppercase font-mono font-medium sm:mt-1 text-right sm:text-left">
                       Garantía Escrita
                     </div>
                   </div>
-                  <div>
-                    <div className="font-heading font-black text-3xl sm:text-4xl lg:text-5xl text-primary">
+                  <div className="flex items-baseline justify-between gap-4 sm:block min-w-0">
+                    <div className="font-heading font-black text-3xl sm:text-4xl 2xl:text-5xl text-primary shrink-0">
                       Sintético
                     </div>
-                    <div className="text-sm sm:text-base lg:text-lg text-muted-foreground uppercase font-mono font-medium mt-1">
+                    <div className="text-sm sm:text-base lg:text-lg text-muted-foreground uppercase font-mono font-medium sm:mt-1 text-right sm:text-left">
                       Material principal
                     </div>
                   </div>
@@ -327,8 +514,8 @@ export default function Home() {
               </div>
 
               {/* Right Column: Showcase / Carrusel de Destacados Reales */}
-              <div className="lg:col-span-5 relative">
-                <div className="relative mx-auto max-w-md lg:max-w-none">
+              <div className="xl:col-span-5 relative min-w-0">
+                <div className="relative mx-auto max-w-md xl:max-w-none">
                   {/* Glowing Ambient Backdrop */}
                   <div className="absolute -inset-2 bg-gradient-to-r from-primary to-red-600 rounded-3xl blur-2xl opacity-20 -z-10 animate-pulse" />
 
@@ -352,7 +539,7 @@ export default function Home() {
         >
           <div className="mx-auto w-full max-w-[1440px] px-5 sm:px-8 lg:px-12 2xl:px-16">
             <div className="text-center max-w-4xl mx-auto mb-16">
-              <Badge className="bg-primary/10 text-primary border-primary/30 uppercase tracking-widest text-sm sm:text-base lg:text-lg px-4 py-1.5 mb-3 font-semibold">
+              <Badge className="bg-primary/10 text-primary border-primary/30 uppercase sm:tracking-widest text-sm sm:text-base lg:text-lg px-4 py-1.5 mb-3 font-semibold whitespace-normal max-w-full">
                 <Award className="w-4 h-4 mr-1.5 inline" /> Maestría &
                 Confección Especializada
               </Badge>
@@ -513,7 +700,7 @@ export default function Home() {
             {/* Catalog Header */}
             <div className="flex flex-col md:flex-row md:items-end justify-between mb-10 gap-4">
               <div>
-                <Badge className="bg-primary/10 text-primary border-primary/30 uppercase tracking-widest text-sm sm:text-base lg:text-lg px-4 py-1.5 mb-3 font-semibold">
+                <Badge className="bg-primary/10 text-primary border-primary/30 uppercase sm:tracking-widest text-sm sm:text-base lg:text-lg px-4 py-1.5 mb-3 font-semibold whitespace-normal max-w-full">
                   <Layers className="w-4 h-4 mr-1.5 inline" /> Galería de
                   Trabajos Reales
                 </Badge>
@@ -664,74 +851,39 @@ export default function Home() {
                     key={item.id}
                     className="cyber-panel overflow-hidden rounded-2xl border-border bg-card flex flex-col justify-between group shadow-sm hover:shadow-xl transition-all"
                   >
-                    {/* Image with zoom scale(1.06) and modal trigger */}
+                    {/* Foto completa, sin recortes y sin elementos encima */}
                     <div
-                      className="photo-zoom-container relative aspect-4/3 w-full bg-black/40 overflow-hidden cursor-pointer"
+                      className="relative aspect-4/3 w-full bg-black/50 overflow-hidden cursor-pointer"
                       onClick={() => setActiveItem(item)}
                     >
                       <img
                         src={item.imageUrl}
                         alt={item.title}
-                        className="photo-zoom-image w-full h-full object-cover select-none transition-transform duration-[450ms] ease-out will-change-transform transform hover:scale-[1.06] active:scale-[1.06] group-hover:scale-[1.06] group-active:scale-[1.06]"
+                        className="h-full w-full object-contain object-center select-none"
                         loading="lazy"
                       />
-                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          className="bg-white/90 text-black hover:bg-white text-xs sm:text-sm lg:text-base font-bold rounded-full shadow-lg"
-                        >
-                          <Eye className="w-4 h-4 mr-1.5" />
-                          Ver en Alta Resolución
-                        </Button>
-                      </div>
-
-                      {/* Featured Badge */}
-                      {item.featured === 1 && (
-                        <div className="absolute top-3 left-3 bg-primary text-white text-xs sm:text-sm font-bold px-3 py-1 rounded-md shadow-md uppercase font-mono">
-                          ★ Destacado
-                        </div>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={event => {
-                          event.stopPropagation();
-                          handleFavoriteToggle(item);
-                        }}
-                        className={`absolute right-3 top-3 z-10 inline-flex h-9 w-9 items-center justify-center rounded-full border backdrop-blur transition-all ${favoriteIds.includes(item.id) ? "border-amber-300 bg-amber-300 text-black shadow-[0_0_18px_rgba(252,211,77,0.45)]" : "border-white/30 bg-black/60 text-white hover:border-amber-300 hover:text-amber-300"}`}
-                        aria-label={
-                          favoriteIds.includes(item.id)
-                            ? `Quitar ${item.title} de favoritos`
-                            : `Guardar ${item.title} en favoritos`
-                        }
-                        aria-pressed={favoriteIds.includes(item.id)}
-                      >
-                        <Star
-                          className="h-4 w-4"
-                          fill={
-                            favoriteIds.includes(item.id)
-                              ? "currentColor"
-                              : "none"
-                          }
-                        />
-                      </button>
-
-                      {/* Category Label */}
-                      <div className="absolute bottom-3 left-3 bg-black/80 backdrop-blur text-white text-xs sm:text-sm font-mono px-3 py-1 rounded capitalize font-medium">
-                        {categoryLabel(item.category)}
-                      </div>
                     </div>
 
                     {/* Card Content & Direct WhatsApp Action */}
                     <div className="p-5 sm:p-6 lg:p-7 flex-1 flex flex-col justify-between">
                       <div>
                         <div className="flex flex-wrap items-center gap-2 mb-2.5">
+                          {item.featured === 1 && (
+                            <Badge className="text-xs sm:text-sm bg-primary/10 text-primary border-primary/30 font-semibold px-2.5 py-0.5">
+                              ★ Destacado
+                            </Badge>
+                          )}
                           <Badge
                             variant="outline"
                             className="text-xs sm:text-sm capitalize border-border font-semibold px-2.5 py-0.5"
                           >
                             {item.style.replace("_", " ")}
+                          </Badge>
+                          <Badge
+                            variant="secondary"
+                            className="text-xs sm:text-sm capitalize px-2.5 py-0.5"
+                          >
+                            {categoryLabel(item.category)}
                           </Badge>
                           {item.tapeteType && (
                             <Badge className="text-xs sm:text-sm bg-primary/10 text-primary border-primary/30 font-semibold px-2.5 py-0.5">
@@ -757,8 +909,41 @@ export default function Home() {
                         )}
                       </div>
 
-                      {/* Bottom Action: Direct WhatsApp */}
-                      <div className="pt-3.5 border-t border-border/50">
+                      {/* Bottom Actions: visor y favoritos, siempre fuera de la foto */}
+                      <div className="pt-3.5 border-t border-border/50 space-y-3">
+                        <div className="flex items-center gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setActiveItem(item)}
+                            className="flex-1 border-primary/30 text-primary hover:bg-primary/10"
+                          >
+                            <Eye className="w-4 h-4 mr-1.5" />
+                            Ver en Alta Resolución
+                          </Button>
+                          <button
+                            type="button"
+                            onClick={() => handleFavoriteToggle(item)}
+                            className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-all ${favoriteIds.includes(item.id) ? "border-amber-300 bg-amber-300 text-black shadow-[0_0_18px_rgba(252,211,77,0.45)]" : "border-border bg-secondary/60 text-foreground hover:border-amber-300 hover:text-amber-300"}`}
+                            aria-label={
+                              favoriteIds.includes(item.id)
+                                ? `Quitar ${item.title} de favoritos`
+                                : `Guardar ${item.title} en favoritos`
+                            }
+                            aria-pressed={favoriteIds.includes(item.id)}
+                          >
+                            <Star
+                              className="h-4 w-4"
+                              fill={
+                                favoriteIds.includes(item.id)
+                                  ? "currentColor"
+                                  : "none"
+                              }
+                            />
+                          </button>
+                        </div>
+
                         <a
                           href={`https://wa.me/573143179787?text=${encodeURIComponent(
                             item.whatsappMessage ||
@@ -768,7 +953,7 @@ export default function Home() {
                           rel="noopener noreferrer"
                           className="w-full block"
                         >
-                          <Button className="w-full bg-primary hover:bg-primary/90 text-white font-heading font-bold text-xs sm:text-sm lg:text-base uppercase py-3.5 rounded-xl transition-all shadow-[0_0_15px_rgba(255,30,39,0.25)]">
+                          <Button className="w-full max-w-full whitespace-normal h-auto py-2.5 leading-snug text-xs sm:text-sm lg:text-base uppercase rounded-xl transition-all shadow-[0_0_15px_rgba(255,30,39,0.25)]">
                             <MessageSquare className="w-4 h-4 mr-1.5" />
                             Me interesa este trabajo (Cotizar)
                           </Button>
@@ -832,7 +1017,7 @@ export default function Home() {
         >
           <div className="mx-auto w-full max-w-[1440px] px-5 sm:px-8 lg:px-12 2xl:px-16">
             <div className="text-center max-w-4xl mx-auto mb-14">
-              <Badge className="bg-primary/10 text-primary border-primary/30 uppercase tracking-widest text-sm sm:text-base lg:text-lg px-4 py-1.5 mb-3 font-semibold">
+              <Badge className="bg-primary/10 text-primary border-primary/30 uppercase sm:tracking-widest text-sm sm:text-base lg:text-lg px-4 py-1.5 mb-3 font-semibold whitespace-normal max-w-full">
                 <Package className="w-4 h-4 mr-1.5 inline" /> Equipamiento &
                 Confort
               </Badge>
@@ -909,11 +1094,10 @@ export default function Home() {
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <div className="flex flex-wrap items-center gap-3 shrink-0 max-w-full">
                 <Button
                   onClick={() => goToCatalogCategory("accesorios")}
-                  className="cyber-button bg-primary hover:bg-primary/90 text-white font-heading font-bold text-xs sm:text-sm lg:text-base uppercase px-6 py-5 shadow-[0_0_20px_rgba(255,30,39,0.35)]"
-                >
+                  className="cyber-button flex-1 max-w-full whitespace-normal h-auto py-2.5 leading-snug text-xs sm:text-sm lg:text-base uppercase font-heading font-bold text-white rounded-xl shadow-[0_0_20px_rgba(255,30,39,0.35)]">
                   <Filter className="w-4 h-4 mr-2" />
                   Ver accesorios en el catálogo
                 </Button>
@@ -926,7 +1110,7 @@ export default function Home() {
                 >
                   <Button
                     variant="outline"
-                    className="cyber-button border-primary/40 hover:border-primary bg-card text-foreground font-heading font-bold text-xs sm:text-sm lg:text-base uppercase px-6 py-5"
+                    className="cyber-button border-primary/40 hover:border-primary bg-card text-foreground font-heading font-bold text-xs sm:text-sm lg:text-base uppercase whitespace-normal h-auto py-2.5 leading-snug px-6"
                   >
                     <MessageSquare className="w-4 h-4 mr-2 text-primary" />
                     Cotizar accesorios
@@ -946,7 +1130,7 @@ export default function Home() {
         >
           <div className="mx-auto w-full max-w-[1440px] px-5 sm:px-8 lg:px-12 2xl:px-16">
             <div className="text-center max-w-4xl mx-auto mb-14">
-              <Badge className="bg-primary/10 text-primary border-primary/30 uppercase tracking-widest text-sm sm:text-base lg:text-lg px-4 py-1.5 mb-3 font-semibold">
+              <Badge className="bg-primary/10 text-primary border-primary/30 uppercase sm:tracking-widest text-sm sm:text-base lg:text-lg px-4 py-1.5 mb-3 font-semibold whitespace-normal max-w-full">
                 <Layers className="w-4 h-4 mr-1.5 inline" /> Clasificación de
                 Tapetes
               </Badge>
@@ -1016,7 +1200,7 @@ export default function Home() {
                     rel="noopener noreferrer"
                     className="w-full block"
                   >
-                    <Button className="w-full cyber-button bg-primary hover:bg-primary/90 text-white font-heading font-bold text-sm sm:text-base uppercase py-6 rounded-xl shadow-[0_0_20px_rgba(255,30,39,0.35)]">
+                    <Button className="w-full max-w-full whitespace-normal h-auto py-2.5 leading-snug text-xs sm:text-sm lg:text-base uppercase rounded-xl shadow-[0_0_20px_rgba(255,30,39,0.35)]">
                       <MessageSquare className="w-4 h-4 mr-2" />
                       Cotizar tapetes 3D
                     </Button>
@@ -1075,7 +1259,7 @@ export default function Home() {
                     rel="noopener noreferrer"
                     className="w-full block"
                   >
-                    <Button className="w-full cyber-button bg-emerald-600 hover:bg-emerald-500 text-white font-heading font-bold text-sm sm:text-base uppercase py-6 rounded-xl shadow-md">
+                    <Button className="w-full max-w-full whitespace-normal h-auto py-2.5 leading-snug text-xs sm:text-sm lg:text-base uppercase rounded-xl shadow-md">
                       <MessageSquare className="w-4 h-4 mr-2" />
                       Cotizar tapetes normales
                     </Button>
@@ -1114,7 +1298,7 @@ export default function Home() {
           <div className="mx-auto w-full max-w-[1440px] px-5 sm:px-8 lg:px-12 2xl:px-16">
             {/* Header */}
             <div className="text-center max-w-4xl mx-auto mb-16">
-              <Badge className="bg-primary/10 text-primary border-primary/30 uppercase tracking-widest text-sm sm:text-base lg:text-lg px-4 py-1.5 mb-3 font-semibold">
+              <Badge className="bg-primary/10 text-primary border-primary/30 uppercase sm:tracking-widest text-sm sm:text-base lg:text-lg px-4 py-1.5 mb-3 font-semibold whitespace-normal max-w-full">
                 <HelpCircle className="w-4 h-4 mr-1.5 inline" /> Guía de
                 Elección Profesional
               </Badge>
@@ -1137,7 +1321,7 @@ export default function Home() {
               {/* Option 1: Forros a Medida */}
               <Card className="cyber-panel p-6 sm:p-8 lg:p-10 rounded-3xl bg-card border-border flex flex-col justify-between shadow-lg relative overflow-hidden group">
                 <div className="space-y-6">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <Badge className="bg-emerald-500/10 text-emerald-500 border-emerald-500/30 text-xs sm:text-sm font-semibold uppercase px-3.5 py-1">
                       Protección & Conservación
                     </Badge>
@@ -1214,7 +1398,7 @@ export default function Home() {
                     rel="noopener noreferrer"
                     className="w-full block"
                   >
-                    <Button className="w-full cyber-button bg-emerald-600 hover:bg-emerald-500 text-white font-heading font-bold text-sm sm:text-base uppercase py-6 rounded-xl shadow-md">
+                    <Button className="w-full max-w-full whitespace-normal h-auto py-2.5 leading-snug text-xs sm:text-sm lg:text-base uppercase rounded-xl shadow-md">
                       <MessageSquare className="w-4 h-4 mr-2" />
                       Cotizar forros para el auto
                     </Button>
@@ -1225,8 +1409,8 @@ export default function Home() {
               {/* Option 2: Retapizado Integral */}
               <Card className="cyber-panel p-6 sm:p-8 lg:p-10 rounded-3xl bg-card border-border flex flex-col justify-between shadow-lg relative overflow-hidden group">
                 <div className="space-y-6">
-                  <div className="flex items-center justify-between">
-                    <Badge className="bg-primary/10 text-primary border-primary/30 text-xs sm:text-sm font-semibold uppercase px-3.5 py-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Badge className="bg-primary/10 text-primary border-primary/30 text-xs sm:text-sm font-semibold uppercase px-3.5 py-1 whitespace-normal max-w-full">
                       Restauración & Personalización VIP
                     </Badge>
                     <span className="text-xs sm:text-sm font-mono text-muted-foreground uppercase font-bold">
@@ -1301,7 +1485,7 @@ export default function Home() {
                     rel="noopener noreferrer"
                     className="w-full block"
                   >
-                    <Button className="w-full cyber-button bg-primary hover:bg-primary/90 text-white font-heading font-bold text-sm sm:text-base uppercase py-6 rounded-xl shadow-[0_0_20px_rgba(255,30,39,0.35)]">
+                    <Button className="w-full max-w-full whitespace-normal h-auto py-2.5 leading-snug text-xs sm:text-sm lg:text-base uppercase rounded-xl shadow-[0_0_20px_rgba(255,30,39,0.35)]">
                       <MessageSquare className="w-4 h-4 mr-2" />
                       Cotizar toda la tapicería
                     </Button>
@@ -1311,15 +1495,15 @@ export default function Home() {
             </div>
 
             {/* Asesoría y Diagnóstico Directo por WhatsApp */}
-            <div className="rounded-2xl border border-primary/30 bg-gradient-to-r from-primary/15 via-card to-primary/10 p-6 sm:p-8 lg:p-10 flex flex-col lg:flex-row items-center justify-between gap-6 shadow-md">
-              <div className="space-y-2 text-left">
-                <Badge className="bg-primary/20 text-primary border-primary/40 text-xs sm:text-sm font-semibold uppercase px-3 py-0.5">
+            <div className="rounded-2xl border border-primary/30 bg-gradient-to-r from-primary/15 via-card to-primary/10 p-5 sm:p-8 lg:p-10 flex flex-col lg:flex-row items-center justify-between gap-6 shadow-md">
+              <div className="space-y-2 text-left min-w-0">
+                <Badge className="bg-primary/20 text-primary border-primary/40 text-xs sm:text-sm font-semibold uppercase px-3 py-0.5 whitespace-normal max-w-full">
                   ¿Dudas sobre cuál opción elegir?
                 </Badge>
-                <h4 className="text-xl sm:text-2xl lg:text-3xl font-heading font-bold text-foreground">
+                <h4 className="text-xl sm:text-2xl lg:text-3xl font-heading font-bold text-foreground leading-snug">
                   Diagnóstico y Asesoría Técnica Sin Costo
                 </h4>
-                <p className="text-sm sm:text-base lg:text-[17px] text-muted-foreground max-w-2xl leading-relaxed">
+                <p className="text-sm sm:text-base lg:text-[17px] text-muted-foreground max-w-full leading-relaxed">
                   Envíanos 2 o 3 fotos de los asientos y el interior actual de
                   tu vehículo por WhatsApp. Nuestros maestros tapiceros
                   evaluarán el estado de tus espumas y telas para recomendarte
@@ -1333,9 +1517,9 @@ export default function Home() {
                 )}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="shrink-0"
+                className="w-full"
               >
-                <Button className="cyber-button bg-primary hover:bg-primary/90 text-white font-heading font-bold text-xs sm:text-sm lg:text-base uppercase px-7 py-5 sm:py-6 shadow-[0_0_20px_rgba(255,30,39,0.4)]">
+                <Button className="cyber-button w-full max-w-full whitespace-normal h-auto py-2.5 leading-snug text-xs sm:text-sm lg:text-base uppercase font-heading font-bold text-white rounded-xl shadow-[0_0_20px_rgba(255,30,39,0.4)]">
                   <Phone className="w-4 h-4 mr-2" />
                   Enviar Fotos por WhatsApp
                 </Button>
@@ -1354,7 +1538,7 @@ export default function Home() {
           <div className="mx-auto w-full max-w-[1440px] px-5 sm:px-8 lg:px-12 2xl:px-16">
             {/* Header */}
             <div className="text-center max-w-4xl mx-auto mb-16">
-              <Badge className="bg-primary/10 text-primary border-primary/30 uppercase tracking-widest text-sm sm:text-base lg:text-lg px-4 py-1.5 mb-3 font-semibold">
+              <Badge className="bg-primary/10 text-primary border-primary/30 uppercase sm:tracking-widest text-sm sm:text-base lg:text-lg px-4 py-1.5 mb-3 font-semibold whitespace-normal max-w-full">
                 <Scissors className="w-4 h-4 mr-1.5 inline" /> Alta Artesanía
                 Automotriz
               </Badge>
@@ -1613,8 +1797,6 @@ export default function Home() {
                 >
                   Cll 21 N° 18 - 56, Bucaramanga
                 </a>
-                <span>•</span>
-                <span>CYBER-UI v2.5</span>
               </div>
             </div>
           </div>
@@ -1628,27 +1810,34 @@ export default function Home() {
         open={!!activeItem}
         onOpenChange={open => !open && setActiveItem(null)}
       >
-        <DialogContent className="max-w-4xl p-0 overflow-hidden bg-card border-border">
+        <DialogContent
+          className="max-w-4xl sm:max-w-4xl gap-0 p-0 max-h-[calc(100vh-2rem)] overflow-y-auto overflow-x-hidden bg-card border-border"
+          overlayClassName="bg-black/70 backdrop-blur-[2px]"
+          aria-describedby={undefined}
+        >
           {activeItem && (
-            <div className="flex flex-col md:flex-row">
-              {/* Left / Top: High-Res Image */}
-              <div className="md:w-3/5 bg-black flex items-center justify-center relative min-h-[300px] md:min-h-[460px]">
+            <div className="flex min-w-0 flex-col md:flex-row">
+              {/* Foto completa: la caja no fija relación de aspecto (aspect-ratio
+                  en flex/grid transfirió anchos mínimos que desbordaban el
+                  diálogo); la imagen se adapta con object-contain y el límite de
+                  alto va en la imagen para que nunca se recorte. */}
+              <div className="relative flex w-full min-h-[260px] min-w-0 shrink-0 items-center justify-center overflow-hidden bg-black p-4 pt-14 md:w-3/5 md:pt-4">
                 <img
                   src={activeItem.imageUrl}
                   alt={activeItem.title}
-                  className="w-full h-full object-contain max-h-[500px]"
+                  className="block h-auto max-h-[45vh] max-w-full object-contain md:max-h-[75vh]"
                 />
-                {activeItem.featured === 1 && (
-                  <Badge className="absolute top-4 left-4 bg-primary text-white text-xs sm:text-sm font-semibold">
-                    ★ Trabajo Destacado
-                  </Badge>
-                )}
               </div>
 
-              {/* Right / Bottom: Details & WhatsApp Action */}
-              <div className="md:w-2/5 p-6 sm:p-8 flex flex-col justify-between">
+              {/* Detalles: todo el texto vive aquí, fuera de la foto */}
+              <div className="min-w-0 md:w-2/5 p-6 sm:p-8 flex flex-col justify-between">
                 <div>
-                  <div className="flex items-center space-x-2 mb-3">
+                  <div className="flex flex-wrap items-center gap-2 mb-3">
+                    {activeItem.featured === 1 && (
+                      <Badge className="text-xs sm:text-sm bg-primary text-white font-semibold px-2.5 py-0.5">
+                        ★ Trabajo Destacado
+                      </Badge>
+                    )}
                     <Badge
                       variant="outline"
                       className="text-xs sm:text-sm uppercase font-mono px-2.5 py-0.5"
@@ -1663,9 +1852,9 @@ export default function Home() {
                     </Badge>
                   </div>
 
-                  <h3 className="font-heading font-black text-xl sm:text-2xl text-foreground mb-3 leading-snug">
+                  <DialogTitle className="mb-3 font-heading font-black leading-snug text-foreground text-xl sm:text-2xl">
                     {activeItem.title}
-                  </h3>
+                  </DialogTitle>
 
                   <p className="text-sm sm:text-base text-muted-foreground leading-relaxed mb-4">
                     {activeItem.description}
@@ -1715,7 +1904,7 @@ export default function Home() {
                     rel="noopener noreferrer"
                     className="w-full block"
                   >
-                    <Button className="w-full bg-primary hover:bg-primary/90 text-white font-heading font-bold text-xs sm:text-sm uppercase py-6 rounded-xl shadow-[0_0_20px_rgba(255,30,39,0.35)]">
+                    <Button className="w-full max-w-full whitespace-normal h-auto py-2.5 leading-snug text-xs sm:text-sm uppercase rounded-xl shadow-[0_0_20px_rgba(255,30,39,0.35)]">
                       <MessageSquare className="w-4 h-4 mr-2" />
                       Me interesa este trabajo (Cotizar)
                     </Button>

@@ -255,51 +255,18 @@ export default function FeaturedCarousel({
                   className="relative h-full w-full shrink-0 overflow-hidden group"
                   onClick={() => openPhoto(item)}
                 >
-                  {/* Imagen a pantalla completa */}
+                  {/* Imagen completa: sin recortes ni deformaciones */}
                   <img
                     src={item.imageUrl}
                     alt={item.title}
-                    className="photo-zoom-image w-full h-full object-cover transition-transform duration-[450ms] ease-out will-change-transform transform group-hover:scale-[1.06] group-active:scale-[1.06]"
+                    className="h-full w-full object-contain object-center select-none"
                     loading={index === 0 ? "eager" : "lazy"}
                     draggable={false}
                   />
-
-                  {/* Hover: solo un botón con ícono, sin texto sobre la foto */}
-                  <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 group-active:opacity-100 transition-opacity duration-300 flex items-center justify-center pointer-events-none">
-                    <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white/95 text-black shadow-xl">
-                      <Eye className="h-5 w-5" />
-                    </span>
-                  </div>
                 </div>
               ))}
             </div>
           </div>
-
-          {/* Flechas de navegación (fuera de la zona de arrastre) */}
-          {slides.length > 1 && (
-            <>
-              <button
-                onClick={event => {
-                  event.stopPropagation();
-                  prevSlide();
-                }}
-                className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/50 hover:bg-black/80 text-white backdrop-blur border border-white/20 flex items-center justify-center shadow-lg transition-all hover:scale-105 active:scale-95 focus:outline-none focus:ring-2 focus:ring-primary z-20"
-                aria-label="Trabajo anterior"
-              >
-                <ChevronLeft className="w-5 h-5" />
-              </button>
-              <button
-                onClick={event => {
-                  event.stopPropagation();
-                  nextSlide();
-                }}
-                className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/50 hover:bg-black/80 text-white backdrop-blur border border-white/20 flex items-center justify-center shadow-lg transition-all hover:scale-105 active:scale-95 focus:outline-none focus:ring-2 focus:ring-primary z-20"
-                aria-label="Siguiente trabajo"
-              >
-                <ChevronRight className="w-5 h-5" />
-              </button>
-            </>
-          )}
         </div>
 
         {/* Panel de información debajo de la imagen */}
@@ -342,15 +309,25 @@ export default function FeaturedCarousel({
             </Badge>
           </div>
 
-          {/* Puntos y contador — solo cuando hay varias diapositivas */}
+          {/* Flechas, contador y puntos: en el panel, nunca sobre la foto */}
           {slides.length > 1 && (
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-mono text-muted-foreground font-semibold">
-                <span className="text-primary font-bold">
-                  {currentIndex + 1}
-                </span>{" "}
-                / {slides.length}
-              </span>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={prevSlide}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-secondary/60 text-foreground transition-all hover:bg-secondary hover:text-primary focus:outline-none focus:ring-2 focus:ring-primary active:scale-95"
+                  aria-label="Trabajo anterior"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <span className="text-xs font-mono text-muted-foreground font-semibold">
+                  <span className="text-primary font-bold">
+                    {currentIndex + 1}
+                  </span>{" "}
+                  / {slides.length}
+                </span>
+              </div>
 
               <div
                 className="flex items-center space-x-1.5"
@@ -372,6 +349,15 @@ export default function FeaturedCarousel({
                   />
                 ))}
               </div>
+
+              <button
+                type="button"
+                onClick={nextSlide}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-secondary/60 text-foreground transition-all hover:bg-secondary hover:text-primary focus:outline-none focus:ring-2 focus:ring-primary active:scale-95"
+                aria-label="Siguiente trabajo"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
             </div>
           )}
 

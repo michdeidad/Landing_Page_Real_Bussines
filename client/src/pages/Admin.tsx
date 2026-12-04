@@ -432,14 +432,14 @@ export default function AdminPage() {
                     {imageFileName && (
                       <div className="mt-2 flex items-center gap-2 rounded-lg border border-primary/25 bg-primary/10 p-2 text-xs text-primary">
                         <CheckCircle2 className="h-4 w-4" /> {imageFileName}{" "}
-                        listo para subir al storage
+                        listo para subir
                       </div>
                     )}
                     {imageData && (
                       <img
                         src={imageData}
                         alt="Preview de nueva fotografía"
-                        className="mt-3 aspect-video w-full rounded-xl border border-border object-cover"
+                        className="mt-3 aspect-video w-full rounded-xl border border-border object-contain bg-secondary/20"
                       />
                     )}
                     <div className="mt-3 border-t border-border/60 pt-3">
@@ -454,8 +454,9 @@ export default function AdminPage() {
                       />
                     </div>
                     <p className="mt-1 text-[11px] text-muted-foreground">
-                      PNG, JPG o WEBP, máximo 5 MB. El archivo se sube al bucket
-                      y en el catálogo solo se guarda la URL pública.
+                      PNG, JPG o WEBP, máximo 5 MB. Se guarda el archivo original
+                      sin recortes ni cambios de tamaño; en el catálogo solo se
+                      guarda la URL pública.
                     </p>
                   </div>
                 </div>
