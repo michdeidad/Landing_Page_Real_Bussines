@@ -7,9 +7,45 @@ import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 import { getSecurityHeaders } from "./security";
-import { getUploadsDir } from "../storage";
+import { isAdminSecretConfigured } from "./adminAuth";
+import { getUploadsDir, isObjectStorageConfigured } from "../storage";
+
+function validateProductionEnv() {
+  if (process.env.NODE_ENV !== "production") return;
+
+  if (!process.env.DATABASE_URL?.trim()) {
+    throw new Error("Falta DATABASE_URL para arrancar en producción.");
+  }
+  const jwtSecret = process.env.JWT_SECRET?.trim() ?? "";
+  if (jwtSecret.length < 32) {
+    throw new Error(
+      "JWT_SECRET debe existir y tener al menos 32 caracteres para arrancar en producción."
+    );
+  }
+  if (!isAdminSecretConfigured()) {
+    throw new Error(
+      "Falta ADMIN_SECRET o ADMIN_SECRET_HASH: el panel /admin quedaría inaccesible."
+    );
+  }
+  const plainAdminSecret = process.env.ADMIN_SECRET?.trim();
+  if (
+    plainAdminSecret &&
+    (plainAdminSecret.length < 16 || plainAdminSecret === "TuClaveSecretaAqui")
+  ) {
+    throw new Error(
+      "ADMIN_SECRET es demasiado débil: usa al menos 16 caracteres o, mejor, ADMIN_SECRET_HASH."
+    );
+  }
+  if (!isObjectStorageConfigured()) {
+    console.warn(
+      "[Storage] R2_* no está configurado: las subidas de imágenes fallarán en producción (el disco local está deshabilitado)."
+    );
+  }
+}
 
 async function startServer() {
+  validateProductionEnv();
+
   const app = express();
   const server = createServer(app);
   app.disable("x-powered-by");
@@ -38,6 +74,9 @@ async function startServer() {
   app.use(
     "/uploads",
     express.static(uploadsDir, {
+      dotfiles: "deny",
+      index: false,
+      redirect: false,
       maxAge: "7d",
       immutable: true,
     })
@@ -68,4 +107,7 @@ async function startServer() {
   });
 }
 
-startServer().catch(console.error);
+startServer().catch(error => {
+  console.error("[Server] No se pudo iniciar:", error);
+  process.exit(1);
+});

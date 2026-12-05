@@ -22,6 +22,28 @@ export async function getDb() {
   return _db;
 }
 
+/** Extrae el mensaje legible de un error de base de datos (MySQL / drizzle). */
+export function dbErrorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    // drizzle-orm / mysql2 envuelve el error SQL en `cause` o expone `sqlMessage`.
+    const cause = (error as { cause?: unknown }).cause;
+    if (cause instanceof Error) {
+      return cause.message;
+    }
+    const typed = error as { sqlMessage?: string; code?: string; errno?: number };
+    if (typed.sqlMessage) return typed.sqlMessage;
+    return error.message;
+  }
+  return String(error);
+}
+
+/** Normaliza strings vacíos a null para columnas opcionales de MySQL. */
+export function normalizeOptional(value: string | undefined | null): string | null {
+  if (value === undefined || value === null) return null;
+  const trimmed = value.trim();
+  return trimmed.length === 0 ? null : trimmed;
+}
+
 export async function upsertUser(user: InsertUser): Promise<void> {
   if (!user.openId) {
     throw new Error("User openId is required for upsert");
@@ -152,15 +174,23 @@ export async function getCatalogItemById(id: number) {
 export async function createCatalogItem(item: InsertCatalogItem) {
   const db = await getDb();
   if (!db) throw new Error("Database not connected");
-  const result = await db.insert(catalogItems).values(item);
-  return result;
+  try {
+    const result = await db.insert(catalogItems).values(item);
+    return result;
+  } catch (error) {
+    throw new Error(`Failed query: insert into catalog_items ... ${dbErrorMessage(error)}`);
+  }
 }
 
 export async function deleteCatalogItem(id: number) {
   const db = await getDb();
   if (!db) throw new Error("Database not connected");
-  await db.delete(catalogItems).where(eq(catalogItems.id, id));
-  return { success: true };
+  try {
+    await db.delete(catalogItems).where(eq(catalogItems.id, id));
+    return { success: true };
+  } catch (error) {
+    throw new Error(`Failed query: delete from catalog_items where id=${id} ... ${dbErrorMessage(error)}`);
+  }
 }
 
 export async function updateCatalogItem(
@@ -169,16 +199,24 @@ export async function updateCatalogItem(
 ) {
   const db = await getDb();
   if (!db) throw new Error("Database not connected");
-  await db.update(catalogItems).set(patch).where(eq(catalogItems.id, id));
-  return { success: true };
+  try {
+    await db.update(catalogItems).set(patch).where(eq(catalogItems.id, id));
+    return { success: true };
+  } catch (error) {
+    throw new Error(`Failed query: update catalog_items set ... where id=${id} ... ${dbErrorMessage(error)}`);
+  }
 }
 
 export async function toggleFeaturedCatalogItem(id: number, featured: number) {
   const db = await getDb();
   if (!db) throw new Error("Database not connected");
-  await db
-    .update(catalogItems)
-    .set({ featured })
-    .where(eq(catalogItems.id, id));
-  return { success: true };
+  try {
+    await db
+      .update(catalogItems)
+      .set({ featured })
+      .where(eq(catalogItems.id, id));
+    return { success: true };
+  } catch (error) {
+    throw new Error(`Failed query: update catalog_items set featured=${featured} where id=${id} ... ${dbErrorMessage(error)}`);
+  }
 }

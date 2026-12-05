@@ -10,7 +10,9 @@
     "check": "tsc --noEmit",
     "format": "prettier --write .",
     "test": "vitest run",
-    "db:push": "drizzle-kit generate && drizzle-kit migrate"
+    "db:push": "drizzle-kit generate && drizzle-kit migrate",
+    "db:init": "tsx scripts/init-db.ts",
+    "db:verify-empty": "tsx -e \"import {drizzle} from 'drizzle-orm/mysql2'; import {catalogItems, users} from './drizzle/schema'; const db=drizzle(process.env.DATABASE_URL!); Promise.all([db.select().from(users).then(r=>console.log('users:',r.length)), db.select().from(catalogItems).then(r=>console.log('catalog_items:',r.length))]).then(()=>process.exit(0)).catch(e=>{console.error(e);process.exit(1)})\""
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.693.0",

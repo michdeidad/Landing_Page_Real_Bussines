@@ -3,22 +3,38 @@
 //
 // El driver se elige solo según las variables de entorno:
 // - Si TODAS las variables R2_* están configuradas, las imágenes se suben al bucket.
-// - Si no, se guardan tal cual (bytes originales, sin recorte, redimensión ni
-//   recompresión) en `uploads/` y se sirven desde `/uploads/<key>`.
-// Para pasar a R2 (o cualquier proveedor S3-compatible) después, basta con
-// definir las variables R2_*: no hay que cambiar código.
+// - Si no, en desarrollo se guardan tal cual (bytes originales, sin recorte,
+//   redimensión ni recompresión) en `uploads/` y se sirven desde `/uploads/<key>`.
+// - En producción el bucket es obligatorio: nunca se escribe en el disco local
+//   (que suele ser efímero) y la subida falla con un error claro.
+// Para pasar a R2 (o cualquier proveedor S3-compatible: AWS S3, MinIO,
+// Supabase Storage) basta con definir las variables R2_*: no hay que cambiar código.
 
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-// Archivos locales: almacenamiento temporal mientras R2 no esté configurado.
-const UPLOADS_DIR = path.resolve(import.meta.dirname, "..", "uploads");
 const UPLOADS_URL_PREFIX = "/uploads";
 
-if (!fs.existsSync(UPLOADS_DIR)) {
-  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+function isProduction(): boolean {
+  return process.env.NODE_ENV === "production";
+}
+
+/**
+ * Carpeta local de imágenes. Se puede cambiar con UPLOADS_DIR; por defecto
+ * usa `uploads/` en la raíz del proyecto.
+ */
+export function getUploadsDir(): string {
+  const configured = process.env.UPLOADS_DIR?.trim();
+  return configured
+    ? path.resolve(configured)
+    : path.resolve(import.meta.dirname, "..", "uploads");
+}
+
+/** El disco local solo se permite fuera de producción. */
+export function isLocalStorageEnabled(): boolean {
+  return !isProduction();
 }
 
 export class ObjectStorageError extends Error {
@@ -132,7 +148,7 @@ export function localObjectUrl(key: string): string {
 }
 
 function localObjectPath(key: string): string {
-  return path.join(UPLOADS_DIR, ...normalizeKey(key).split("/"));
+  return path.join(getUploadsDir(), ...normalizeKey(key).split("/"));
 }
 
 /**
@@ -168,8 +184,14 @@ export async function storagePut(
   const key = uniqueObjectKey(relKey);
   const body = typeof data === "string" ? Buffer.from(data) : Buffer.from(data);
 
-  // Sin R2 configurado, el respaldo es el disco local (mismos bytes originales).
+  // En desarrollo se usa el disco local; en producción el bucket es obligatorio.
   if (!isObjectStorageConfigured()) {
+    if (!isLocalStorageEnabled()) {
+      throw new ObjectStorageError(
+        "El almacenamiento local está deshabilitado en producción. Configura R2_ENDPOINT, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME y R2_PUBLIC_URL.",
+        "NOT_CONFIGURED",
+      );
+    }
     return storagePutLocal(key, body);
   }
 
@@ -214,8 +236,4 @@ export async function storageGet(relKey: string): Promise<{ key: string; url: st
   const config = readObjectStorageConfig();
   const key = normalizeKey(relKey);
   return { key, url: publicObjectUrl(key, config.publicUrl) };
-}
-
-export function getUploadsDir(): string {
-  return UPLOADS_DIR;
 }

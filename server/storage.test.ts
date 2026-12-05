@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   getUploadsDir,
+  isLocalStorageEnabled,
   isObjectStorageConfigured,
   storageGet,
   storagePut,
@@ -85,6 +86,26 @@ describe("almacenamiento de imágenes", () => {
     const stored = fs.readFileSync(storedPath);
     expect(stored.equals(original)).toBe(true);
     expect(stored.byteLength).toBe(original.byteLength);
+  });
+
+  it("deshabilita el disco local en producción para no perder imágenes", async () => {
+    clearR2Env();
+    const previousEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+
+    try {
+      expect(isLocalStorageEnabled()).toBe(false);
+      await expect(
+        storagePut(
+          "catalog/produccion.png",
+          Buffer.from([0x89, 0x50, 0x4e, 0x47]),
+          "image/png"
+        )
+      ).rejects.toMatchObject({ code: "NOT_CONFIGURED" });
+    } finally {
+      if (previousEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previousEnv;
+    }
   });
 
   it("resuelve URLs locales y remotas sin tocar el archivo", async () => {

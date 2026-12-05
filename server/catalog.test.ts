@@ -96,6 +96,42 @@ describe("catalogRouter", () => {
     expect(invalidResult.valid).toBe(false);
   });
 
+  it("rechaza en el servidor imágenes con tipo o contenido no permitido", async () => {
+    const caller = appRouter.createCaller(createMockContext(true));
+
+    await expect(
+      caller.catalog.create({
+        title: "Prueba inválida",
+        imageData: "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==",
+        category: "asientos",
+        style: "deportivo_racing",
+      })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+
+    await expect(
+      caller.catalog.create({
+        title: "Prueba con firma falsa",
+        imageData: "data:image/png;base64,bm90LXVuYS1pbWFnZW4=",
+        category: "asientos",
+        style: "deportivo_racing",
+      })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  it("rechaza en el servidor imágenes que superan los 5 MB", async () => {
+    const caller = appRouter.createCaller(createMockContext(true));
+    const oversized = Buffer.alloc(5 * 1024 * 1024 + 1, 0x89).toString("base64");
+
+    await expect(
+      caller.catalog.create({
+        title: "Prueba demasiado grande",
+        imageData: `data:image/png;base64,${oversized}`,
+        category: "asientos",
+        style: "deportivo_racing",
+      })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
   it.skipIf(!process.env.ADMIN_TEST_KEY)(
     "accepts the configured backend secret through the verifyAdmin endpoint",
     async () => {

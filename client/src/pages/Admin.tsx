@@ -76,6 +76,8 @@ export default function AdminPage() {
     onSuccess: () => {
       setIsVerifying(false);
       setLoginMessage("");
+      // La clave ya no se necesita: el resto de la sesión usa la cookie httpOnly.
+      setSecretKey("");
       toast.success("Acceso concedido al panel administrativo");
       utils.auth.me.invalidate();
     },
@@ -91,6 +93,7 @@ export default function AdminPage() {
 
   const logoutMutation = trpc.auth.logout.useMutation({
     onSuccess: () => {
+      setSecretKey("");
       utils.auth.me.setData(undefined, null);
       toast.success("Sesión de administrador cerrada");
     },
@@ -177,7 +180,6 @@ export default function AdminPage() {
     }
 
     const payload = {
-      secretKey,
       title,
       description,
       imageUrl: imageUrl || undefined,
@@ -721,7 +723,6 @@ export default function AdminPage() {
                             size="sm"
                             onClick={() =>
                               toggleFeaturedMutation.mutate({
-                                secretKey,
                                 id: item.id,
                                 featured: item.featured === 1 ? 0 : 1,
                               })
@@ -761,7 +762,6 @@ export default function AdminPage() {
                                 )
                               ) {
                                 deleteMutation.mutate({
-                                  secretKey,
                                   id: item.id,
                                 });
                               }

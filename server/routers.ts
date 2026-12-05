@@ -7,7 +7,7 @@ import {
   requestIdentity,
 } from "./_core/adminAuth";
 import { systemRouter } from "./_core/systemRouter";
-import { publicProcedure, router } from "./_core/trpc";
+import { publicProcedure, router, adminProcedure } from "./_core/trpc";
 import { z } from "zod";
 import * as db from "./db";
 import { TRPCError } from "@trpc/server";
@@ -90,7 +90,7 @@ async function resolveCatalogImageUrl(
           code: "INTERNAL_SERVER_ERROR",
           message:
             error.code === "NOT_CONFIGURED"
-              ? "El almacenamiento de imágenes no está disponible. Revisa las variables R2_* del servidor."
+              ? "El almacenamiento de imágenes no está disponible. En producción configura las variables R2_*; en desarrollo revisa la carpeta uploads/."
               : "No se pudo guardar la imagen. Inténtalo de nuevo.",
         });
       }
@@ -199,13 +199,12 @@ export const appRouter = router({
         return item;
       }),
 
-    // Admin endpoint protected by secret key or owner auth
-    create: publicProcedure
+    // Rutas de administración: solo sesión válida emitida por el servidor.
+    create: adminProcedure
       .input(
         z.object({
-          secretKey: z.string().max(256),
           title: z.string().trim().min(2).max(255),
-          description: z.string().trim().max(5000).optional(),
+          description: z.string().trim().max(5000).optional().nullable(),
           imageUrl: z
             .string()
             .trim()
@@ -233,14 +232,12 @@ export const appRouter = router({
             "personalizado_custom",
           ]),
           tapeteType: tapeteTypeSchema,
-          materials: z.string().trim().max(255).optional(),
-          tags: z.string().trim().max(255).optional(),
+          materials: z.string().trim().max(255).optional().nullable(),
+          tags: z.string().trim().max(255).optional().nullable(),
           featured: z.number().int().min(0).max(1).default(0),
         })
       )
-      .mutation(async ({ input, ctx }) => {
-        assertAdminAccess(ctx, input.secretKey);
-
+      .mutation(async ({ input }) => {
         const finalImageUrl = await resolveCatalogImageUrl(input);
 
         if (!finalImageUrl) {
@@ -254,14 +251,19 @@ export const appRouter = router({
 
         await db.createCatalogItem({
           title: input.title,
-          description: input.description || "",
+          description: db.normalizeOptional(input.description),
           imageUrl: finalImageUrl,
           category: input.category,
           style: input.style,
           tapeteType:
-            input.category === "tapetes" ? (input.tapeteType ?? null) : null,
-          materials: input.materials || "Sintético (material principal)",
-          tags: input.tags || "",
+            input.category === "tapetes"
+              ? (db.normalizeOptional(input.tapeteType) as
+                  | "termoformado_3d"
+                  | "normal"
+                  | null)
+              : null,
+          materials: db.normalizeOptional(input.materials) ?? "Sintético (material principal)",
+          tags: db.normalizeOptional(input.tags),
           featured: input.featured,
           whatsappMessage: defaultWhatsappMessage,
         });
@@ -269,13 +271,12 @@ export const appRouter = router({
         return { success: true };
       }),
 
-    update: publicProcedure
+    update: adminProcedure
       .input(
         z.object({
-          secretKey: z.string().max(256),
           id: z.number().int().positive(),
           title: z.string().trim().min(2).max(255),
-          description: z.string().trim().max(5000).optional(),
+          description: z.string().trim().max(5000).optional().nullable(),
           imageUrl: z
             .string()
             .trim()
@@ -303,14 +304,12 @@ export const appRouter = router({
             "personalizado_custom",
           ]),
           tapeteType: tapeteTypeSchema,
-          materials: z.string().trim().max(255).optional(),
-          tags: z.string().trim().max(255).optional(),
+          materials: z.string().trim().max(255).optional().nullable(),
+          tags: z.string().trim().max(255).optional().nullable(),
           featured: z.number().int().min(0).max(1).default(0),
         })
       )
-      .mutation(async ({ input, ctx }) => {
-        assertAdminAccess(ctx, input.secretKey);
-
+      .mutation(async ({ input }) => {
         const existing = await db.getCatalogItemById(input.id);
         if (!existing) {
           throw new TRPCError({
@@ -334,43 +333,45 @@ export const appRouter = router({
 
         await db.updateCatalogItem(input.id, {
           title: input.title,
-          description: input.description || "",
+          description: db.normalizeOptional(input.description),
           imageUrl: finalImageUrl,
           category: input.category,
           style: input.style,
           tapeteType:
-            input.category === "tapetes" ? (input.tapeteType ?? null) : null,
-          materials: input.materials || "Sintético (material principal)",
-          tags: input.tags || "",
+            input.category === "tapetes"
+              ? (db.normalizeOptional(input.tapeteType) as
+                  | "termoformado_3d"
+                  | "normal"
+                  | null)
+              : null,
+          materials: db.normalizeOptional(input.materials) ?? "Sintético (material principal)",
+          tags: db.normalizeOptional(input.tags),
           featured: input.featured,
-          whatsappMessage: existing.whatsappMessage || defaultWhatsappMessage,
+          whatsappMessage:
+            db.normalizeOptional(existing.whatsappMessage) ?? defaultWhatsappMessage,
         });
 
         return { success: true };
       }),
 
-    delete: publicProcedure
+    delete: adminProcedure
       .input(
         z.object({
-          secretKey: z.string().max(256),
           id: z.number().int().positive(),
         })
       )
-      .mutation(async ({ input, ctx }) => {
-        assertAdminAccess(ctx, input.secretKey);
+      .mutation(async ({ input }) => {
         return await db.deleteCatalogItem(input.id);
       }),
 
-    toggleFeatured: publicProcedure
+    toggleFeatured: adminProcedure
       .input(
         z.object({
-          secretKey: z.string().max(256),
           id: z.number().int().positive(),
           featured: z.number().int().min(0).max(1),
         })
       )
-      .mutation(async ({ input, ctx }) => {
-        assertAdminAccess(ctx, input.secretKey);
+      .mutation(async ({ input }) => {
         return await db.toggleFeaturedCatalogItem(input.id, input.featured);
       }),
 

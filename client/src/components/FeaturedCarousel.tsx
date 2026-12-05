@@ -32,12 +32,18 @@ interface FeaturedCarouselProps {
   onSelectPhoto?: (item: CatalogItem) => void;
 }
 
-const AUTO_SLIDE_MS = 5000;
+const AUTO_SLIDE_MS = 3000; // Ritmo ágil pero cómodo para apreciar cada trabajo
+const TRANSITION_MS = 600; // Transición suave y rápida entre fotos
 const DRAG_THRESHOLD_RATIO = 0.16;
 const DRAG_SENSITIVITY_PX = 6;
 
 /**
  * Escaparate de trabajos destacados del Hero.
+ *
+ * Movimiento continuo y fluido: el rail duplica los trabajos para lograr un
+ * bucle infinito sin saltos visuales al pasar del último al primero (y
+ * viceversa). El avance automático avanza cada ~3s con transición suave, se
+ * pausa al hacer hover y al arrastrar, y se reanuda al soltar.
  * Solo muestra trabajos reales marcados como destacados (featured = 1) desde
  * el panel /admin. Sin datos simulados ni estados vacíos con enlaces rotos.
  */
@@ -46,9 +52,13 @@ export default function FeaturedCarousel({
   onSelectPhoto,
 }: FeaturedCarouselProps) {
   // Only use real items; no mock or fake items allowed
-  const slides = items && items.length > 0 ? items : [];
+  const baseSlides = items && items.length > 0 ? items : [];
+  const slidesCount = baseSlides.length;
 
-  const [currentIndex, setCurrentIndex] = useState(0);
+  // Rail duplicado: permite bucle infinito sin salto al borde.
+  const slides = slidesCount > 1 ? [...baseSlides, ...baseSlides] : baseSlides;
+
+  const [currentIndex, setCurrentIndex] = useState(0); // índice lógico en [0, slidesCount)
   const [isPaused, setIsPaused] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [dragOffset, setDragOffset] = useState(0);
@@ -56,47 +66,65 @@ export default function FeaturedCarousel({
   const viewportRef = useRef<HTMLDivElement>(null);
   const dragStartX = useRef(0);
   const dragMoved = useRef(false);
+  const railRef = useRef<HTMLDivElement>(null);
+
+  /** Posición actual en el rail extendido (índice del medio para empezar). */
+  const railIndexRef = useRef(slidesCount); // empieza en la primera copia real
 
   const goTo = useCallback(
-    (index: number) => {
-      if (slides.length <= 1) return;
-      setCurrentIndex(
-        ((index % slides.length) + slides.length) % slides.length
-      );
+    (logicalIndex: number) => {
+      if (slidesCount <= 1) return;
+      const normalized = ((logicalIndex % slidesCount) + slidesCount) % slidesCount;
+      setCurrentIndex(normalized);
+      railIndexRef.current = normalized + slidesCount;
     },
-    [slides.length]
+    [slidesCount]
   );
 
-  const nextSlide = useCallback(
-    () => goTo(currentIndex + 1),
-    [goTo, currentIndex]
-  );
-  const prevSlide = useCallback(
-    () => goTo(currentIndex - 1),
-    [goTo, currentIndex]
-  );
+  const nextSlide = useCallback(() => goTo(currentIndex + 1), [goTo, currentIndex]);
+  const prevSlide = useCallback(() => goTo(currentIndex - 1), [goTo, currentIndex]);
+
+  // Sincroniza el DOM del rail tras cambios de índice (sin transición al reiniciar bucle).
+  useEffect(() => {
+    if (slidesCount <= 1) return;
+    const rail = railRef.current;
+    if (!rail) return;
+    const target = railIndexRef.current;
+    rail.style.transition = "transform 600ms cubic-bezier(0.4, 0, 0.2, 1)";
+    rail.style.transform = `translateX(-${target * 100}%)`;
+  }, [currentIndex, slidesCount]);
 
   // Deslizamiento automático suave; se pausa al interactuar con el puntero.
   useEffect(() => {
-    if (isPaused || isDragging || slides.length <= 1) return;
+    if (isPaused || isDragging || slidesCount <= 1) return;
 
     const interval = setInterval(() => {
-      setCurrentIndex(prev => (prev + 1) % slides.length);
+      setCurrentIndex((prev) => {
+        const nextLogical = prev + 1;
+        // Cuando llegamos al final del bloque real, hacemos reset instantáneo
+        // en el rail extendido para evitar salto visual.
+        if (nextLogical >= slidesCount) {
+          railIndexRef.current = slidesCount; // primera copia real (idéntica al inicio)
+        } else {
+          railIndexRef.current = nextLogical + slidesCount;
+        }
+        return nextLogical % slidesCount;
+      });
     }, AUTO_SLIDE_MS);
 
     return () => clearInterval(interval);
-  }, [isPaused, isDragging, slides.length]);
+  }, [isPaused, isDragging, slidesCount]);
 
   // Si la lista de destacados cambia, mantén el índice dentro del rango.
   useEffect(() => {
-    if (slides.length > 0 && currentIndex >= slides.length) {
-      setCurrentIndex(0);
+    if (slidesCount > 0 && currentIndex >= slidesCount) {
+      goTo(0);
     }
-  }, [slides.length, currentIndex]);
+  }, [slidesCount, currentIndex, goTo]);
 
   // Arrastre táctil y con ratón unificado a través de Pointer Events.
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (slides.length <= 1) return;
+    if (slidesCount <= 1) return;
     dragStartX.current = event.clientX;
     dragMoved.current = false;
     setIsDragging(true);
@@ -139,7 +167,7 @@ export default function FeaturedCarousel({
   };
 
   // Clean empty state when no featured items have been published yet
-  if (slides.length === 0) {
+  if (slidesCount === 0) {
     return (
       <div
         className="relative w-full select-none"
@@ -238,20 +266,21 @@ export default function FeaturedCarousel({
               setIsPaused(false);
             }}
           >
-            {/* Rail de diapositivas con transición suave */}
+            {/* Rail de diapositivas con transición suave y bucle infinito */}
             <div
+              ref={railRef}
               className="flex h-full w-full"
               style={{
-                transform: `translateX(calc(-${currentIndex * 100}% + ${dragOffset}px))`,
+                transform: `translateX(calc(-${railIndexRef.current * 100}% + ${dragOffset}px))`,
                 transition: isDragging
                   ? "none"
-                  : "transform 700ms cubic-bezier(0.22, 1, 0.36, 1)",
+                  : `transform ${TRANSITION_MS}ms cubic-bezier(0.4, 0, 0.2, 1)`,
                 willChange: "transform",
               }}
             >
               {slides.map((item, index) => (
                 <div
-                  key={item.id || index}
+                  key={`rail-${index}`}
                   className="relative h-full w-full shrink-0 overflow-hidden group"
                   onClick={() => openPhoto(item)}
                 >
@@ -274,11 +303,11 @@ export default function FeaturedCarousel({
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <h3 className="text-base sm:text-lg lg:text-xl font-heading font-bold text-foreground leading-tight line-clamp-2">
-                {slides[currentIndex]?.title}
+                {baseSlides[currentIndex]?.title}
               </h3>
               <p className="text-xs sm:text-sm text-muted-foreground mt-1 line-clamp-1">
-                {slides[currentIndex]?.materials ||
-                  slides[currentIndex]?.description ||
+                {baseSlides[currentIndex]?.materials ||
+                  baseSlides[currentIndex]?.description ||
                   ""}
               </p>
             </div>
@@ -286,7 +315,7 @@ export default function FeaturedCarousel({
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => onSelectPhoto?.(slides[currentIndex])}
+              onClick={() => onSelectPhoto?.(baseSlides[currentIndex])}
               className="shrink-0 border-primary/30 text-primary hover:bg-primary/10 text-xs"
             >
               <Eye className="h-3.5 w-3.5 mr-1" />
@@ -299,18 +328,21 @@ export default function FeaturedCarousel({
               variant="outline"
               className="text-[10px] sm:text-xs capitalize border-border font-semibold px-2 py-0.5"
             >
-              {categoryLabel(slides[currentIndex]?.category)}
+              {categoryLabel(baseSlides[currentIndex]?.category)}
             </Badge>
             <Badge
               variant="secondary"
               className="text-[10px] sm:text-xs capitalize px-2 py-0.5"
             >
-              {String(slides[currentIndex]?.style || "").replace(/_/g, " ")}
+              {String(baseSlides[currentIndex]?.style || "").replace(
+                /_/g,
+                " "
+              )}
             </Badge>
           </div>
 
           {/* Flechas, contador y puntos: en el panel, nunca sobre la foto */}
-          {slides.length > 1 && (
+          {slidesCount > 1 && (
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <button
@@ -325,7 +357,7 @@ export default function FeaturedCarousel({
                   <span className="text-primary font-bold">
                     {currentIndex + 1}
                   </span>{" "}
-                  / {slides.length}
+                  / {slidesCount}
                 </span>
               </div>
 
@@ -334,14 +366,13 @@ export default function FeaturedCarousel({
                 role="tablist"
                 aria-label="Seleccionar diapositiva"
               >
-                {slides.map((_, idx) => (
+                {baseSlides.map((_, idx) => (
                   <button
                     key={idx}
                     onClick={() => goTo(idx)}
-                    className={`h-2 rounded-full transition-all duration-300 focus:outline-none focus:ring-1 focus:ring-primary ${
-                      currentIndex === idx
-                        ? "w-6 bg-primary shadow-[0_0_10px_rgba(255,30,39,0.6)]"
-                        : "w-2 bg-foreground/20 hover:bg-foreground/40"
+                    className={`h-2 rounded-full transition-all duration-300 focus:outline-none focus:ring-1 focus:ring-primary ${currentIndex === idx
+                      ? "w-6 bg-primary shadow-[0_0_10px_rgba(255,30,39,0.6)]"
+                      : "w-2 bg-foreground/20 hover:bg-foreground/40"
                     }`}
                     aria-label={`Ver diapositiva ${idx + 1}`}
                     aria-selected={currentIndex === idx}
