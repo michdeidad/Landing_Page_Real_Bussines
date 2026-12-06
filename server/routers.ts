@@ -18,8 +18,9 @@ export { verifyAdminSecretHash } from "./_core/adminAuth";
 /**
  * Resolves the final public image URL for a catalog item.
  * Accepts an already-hosted URL (kept as-is) or a base64 upload that is sent
- * to the configured storage (S3-compatible bucket or local `uploads/` fallback). When
- * editing, `fallbackUrl` keeps the current image.
+ * to Cloudinary (primary), the S3-compatible bucket (secondary) or the local
+ * `uploads/` fallback in development. When editing, `fallbackUrl` keeps the
+ * current image.
  */
 async function resolveCatalogImageUrl(
   input: { title: string; imageUrl?: string; imageData?: string },
@@ -90,7 +91,7 @@ async function resolveCatalogImageUrl(
           code: "INTERNAL_SERVER_ERROR",
           message:
             error.code === "NOT_CONFIGURED"
-              ? "El almacenamiento de imágenes no está disponible. En producción configura las variables S3_*; en desarrollo revisa la carpeta uploads/."
+              ? "El almacenamiento de imágenes no está disponible. En producción configura Cloudinary (CLOUDINARY_*) o las variables S3_*; en desarrollo revisa la carpeta uploads/."
               : "No se pudo guardar la imagen. Inténtalo de nuevo.",
         });
       }

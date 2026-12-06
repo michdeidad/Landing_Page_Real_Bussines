@@ -44,6 +44,7 @@ import {
   X,
 } from "lucide-react";
 import { categoryLabel } from "@/lib/catalog";
+import { optimizeCloudinaryUrl } from "@/lib/cloudinary";
 
 const NAV_LINKS: Array<{ href: string; label: string; icon?: boolean }> = [
   { href: "#inicio", label: "Inicio" },
@@ -841,15 +842,15 @@ export default function Home() {
                     key={item.id}
                     className="cyber-panel overflow-hidden rounded-2xl border-border bg-card flex flex-col justify-between group shadow-sm hover:shadow-xl transition-all"
                   >
-                    {/* Foto completa, sin recortes y sin elementos encima */}
+                    {/* Foto optimizada con relación de aspecto estable, sin elementos encima */}
                     <div
                       className="relative aspect-4/3 w-full bg-black/50 overflow-hidden cursor-pointer"
                       onClick={() => setActiveItem(item)}
                     >
                       <img
-                        src={item.imageUrl}
+                        src={optimizeCloudinaryUrl(item.imageUrl, 600)}
                         alt={item.title}
-                        className="h-full w-full object-contain object-center select-none"
+                        className="h-full w-full max-w-full object-cover object-center select-none"
                         loading="lazy"
                       />
                     </div>
@@ -1813,7 +1814,7 @@ export default function Home() {
                   alto va en la imagen para que nunca se recorte. */}
               <div className="relative flex w-full min-h-[260px] min-w-0 shrink-0 items-center justify-center overflow-hidden bg-black p-4 pt-14 md:w-3/5 md:pt-4">
                 <img
-                  src={activeItem.imageUrl}
+                  src={optimizeCloudinaryUrl(activeItem.imageUrl, 1400)}
                   alt={activeItem.title}
                   className="block h-auto max-h-[45vh] max-w-full object-contain md:max-h-[75vh]"
                 />

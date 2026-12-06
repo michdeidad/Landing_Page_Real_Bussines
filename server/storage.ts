@@ -1,17 +1,22 @@
-// Object storage for catalog images (S3-compatible: Backblaze B2, Cloudflare R2,
-// AWS S3, MinIO, Supabase Storage...).
+// Object storage for catalog images.
 // The database stores only the public URL. Image bytes never go into MySQL.
 //
-// El driver se elige solo según las variables de entorno:
-// - Si TODAS las variables S3_* están configuradas, las imágenes se suben al bucket.
-// - Si no, en desarrollo se guardan tal cual (bytes originales, sin recorte,
-//   redimensión ni recompresión) en `uploads/` y se sirven desde `/uploads/<key>`.
-// - En producción el bucket es obligatorio: nunca se escribe en el disco local
-//   (que suele ser efímero) y la subida falla con un error claro.
-// Las variables R2_* se siguen leyendo como alias si las S3_* no existen, para
-// no romper configuraciones antiguas.
+// El proveedor se elige solo según las variables de entorno, en este orden:
+// 1. Cloudinary (principal, plan gratuito): CLOUDINARY_CLOUD_NAME/API_KEY/API_SECRET
+//    o la variable única CLOUDINARY_URL. Las imágenes se suben a la carpeta
+//    CLOUDINARY_UPLOAD_FOLDER (por defecto `forros-dynamic/catalog`).
+// 2. Bucket S3-compatible (Backblaze B2, R2, AWS S3, MinIO...): S3_* / R2_*.
+// 3. Disco local `/uploads/...`, SOLO fuera de producción (desarrollo).
+// En producción se exige Cloudinary o S3: nunca se escribe en el disco local
+// (que suele ser efímero) y la subida falla con un error claro.
 //
-// Backblaze B2 (ejemplo):
+// Cloudinary (ejemplo):
+//   CLOUDINARY_CLOUD_NAME=mi-cloud
+//   CLOUDINARY_API_KEY=...
+//   CLOUDINARY_API_SECRET=...
+//   CLOUDINARY_UPLOAD_FOLDER=forros-dynamic/catalog
+//
+// Backblaze B2 (ejemplo, opción secundaria):
 //   S3_ENDPOINT=https://s3.us-west-004.backblazeb2.com
 //   S3_REGION=us-west-004
 //   S3_BUCKET=forros-dynamic
@@ -101,6 +106,151 @@ export function isObjectStorageConfigured(): boolean {
       readEnv("S3_BUCKET", "R2_BUCKET_NAME") &&
       readEnv("S3_PUBLIC_URL", "R2_PUBLIC_URL")
   );
+}
+
+type CloudinaryConfig = {
+  cloudName: string;
+  apiKey: string;
+  apiSecret: string;
+  folder: string;
+};
+
+/** Acepta el formato `cloudinary://api_key:api_secret@cloud_name`. */
+function parseCloudinaryUrl(value: string): Partial<CloudinaryConfig> {
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== "cloudinary:") return {};
+    return {
+      cloudName: parsed.hostname,
+      apiKey: decodeURIComponent(parsed.username),
+      apiSecret: decodeURIComponent(parsed.password),
+    };
+  } catch {
+    return {};
+  }
+}
+
+export function readCloudinaryConfig(): CloudinaryConfig {
+  const fromUrl = process.env.CLOUDINARY_URL?.trim()
+    ? parseCloudinaryUrl(process.env.CLOUDINARY_URL.trim())
+    : {};
+  const cloudName =
+    process.env.CLOUDINARY_CLOUD_NAME?.trim() || fromUrl.cloudName || "";
+  const apiKey =
+    process.env.CLOUDINARY_API_KEY?.trim() || fromUrl.apiKey || "";
+  const apiSecret =
+    process.env.CLOUDINARY_API_SECRET?.trim() || fromUrl.apiSecret || "";
+  const folder =
+    process.env.CLOUDINARY_UPLOAD_FOLDER?.trim() || "forros-dynamic/catalog";
+
+  if (!cloudName || !apiKey || !apiSecret) {
+    throw new ObjectStorageError(
+      "Cloudinary no está configurado.",
+      "NOT_CONFIGURED",
+    );
+  }
+
+  return {
+    cloudName,
+    apiKey,
+    apiSecret,
+    folder: folder.replace(/\/+$/, ""),
+  };
+}
+
+/** Indica si Cloudinary tiene cloud name, API key y API secret. */
+export function isCloudinaryConfigured(): boolean {
+  const fromUrl = process.env.CLOUDINARY_URL?.trim()
+    ? parseCloudinaryUrl(process.env.CLOUDINARY_URL.trim())
+    : {};
+  return Boolean(
+    (process.env.CLOUDINARY_CLOUD_NAME?.trim() || fromUrl.cloudName) &&
+      (process.env.CLOUDINARY_API_KEY?.trim() || fromUrl.apiKey) &&
+      (process.env.CLOUDINARY_API_SECRET?.trim() || fromUrl.apiSecret)
+  );
+}
+
+function cloudinarySignature(
+  params: Record<string, string>,
+  apiSecret: string,
+): string {
+  const toSign = Object.keys(params)
+    .sort()
+    .map((name) => `${name}=${params[name]}`)
+    .join("&");
+  return crypto.createHash("sha1").update(`${toSign}${apiSecret}`).digest("hex");
+}
+
+/**
+ * Sube la imagen a Cloudinary con subida firmada (sin SDK) y devuelve la
+ * `secure_url` que se guarda en `catalog_items.imageUrl`.
+ */
+async function storagePutCloudinary(
+  key: string,
+  body: Buffer,
+  contentType: string,
+  config: CloudinaryConfig,
+): Promise<{ key: string; url: string }> {
+  const timestamp = Math.floor(Date.now() / 1000);
+  const baseName = (key.split("/").pop() || "image").replace(/\.[^.]+$/, "");
+  const params = {
+    folder: config.folder,
+    public_id: baseName,
+    timestamp: String(timestamp),
+  };
+  const signature = cloudinarySignature(params, config.apiSecret);
+
+  const form = new FormData();
+  form.append(
+    "file",
+    `data:${contentType || "image/jpeg"};base64,${body.toString("base64")}`,
+  );
+  form.append("api_key", config.apiKey);
+  form.append("timestamp", params.timestamp);
+  form.append("folder", params.folder);
+  form.append("public_id", params.public_id);
+  form.append("signature", signature);
+
+  let response: Response;
+  try {
+    response = await fetch(
+      `https://api.cloudinary.com/v1_1/${encodeURIComponent(config.cloudName)}/image/upload`,
+      { method: "POST", body: form },
+    );
+  } catch (error) {
+    console.error(
+      "[Storage] No se pudo contactar con Cloudinary:",
+      error instanceof Error ? error.name : "Error",
+    );
+    throw new ObjectStorageError(
+      "No se pudo contactar con Cloudinary.",
+      "UPLOAD_FAILED",
+    );
+  }
+
+  const payload = (await response.json().catch(() => null)) as
+    | {
+        secure_url?: string;
+        public_id?: string;
+        error?: { message?: string };
+      }
+    | null;
+
+  if (!response.ok || !payload?.secure_url) {
+    console.error(
+      "[Storage] Cloudinary rechazó la subida:",
+      payload?.error?.message || response.status,
+    );
+    throw new ObjectStorageError(
+      "No se pudo subir la imagen a Cloudinary.",
+      "UPLOAD_FAILED",
+    );
+  }
+
+  return {
+    key: payload.public_id || `${config.folder}/${baseName}`,
+    url: payload.secure_url,
+  };
 }
 
 let client: S3Client | null = null;
@@ -204,11 +354,16 @@ export async function storagePut(
   const key = uniqueObjectKey(relKey);
   const body = typeof data === "string" ? Buffer.from(data) : Buffer.from(data);
 
-  // En desarrollo se usa el disco local; en producción el bucket es obligatorio.
+  // 1. Cloudinary es el proveedor principal.
+  if (isCloudinaryConfigured()) {
+    return storagePutCloudinary(key, body, contentType, readCloudinaryConfig());
+  }
+
+  // 2. Bucket S3-compatible como opción secundaria.
   if (!isObjectStorageConfigured()) {
     if (!isLocalStorageEnabled()) {
       throw new ObjectStorageError(
-        "El almacenamiento local está deshabilitado en producción. Configura S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY y S3_PUBLIC_URL.",
+        "El almacenamiento local está deshabilitado en producción. Configura Cloudinary (CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET) o las variables S3_*.",
         "NOT_CONFIGURED",
       );
     }

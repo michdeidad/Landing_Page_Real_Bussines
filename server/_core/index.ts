@@ -8,7 +8,7 @@ import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 import { getSecurityHeaders } from "./security";
 import { isAdminSecretConfigured } from "./adminAuth";
-import { getUploadsDir, isObjectStorageConfigured } from "../storage";
+import { getUploadsDir, isCloudinaryConfigured, isObjectStorageConfigured } from "../storage";
 
 function validateProductionEnv() {
   if (process.env.NODE_ENV !== "production") return;
@@ -36,9 +36,9 @@ function validateProductionEnv() {
       "ADMIN_SECRET es demasiado débil: usa al menos 16 caracteres o, mejor, ADMIN_SECRET_HASH."
     );
   }
-  if (!isObjectStorageConfigured()) {
+  if (!isCloudinaryConfigured() && !isObjectStorageConfigured()) {
     console.warn(
-      "[Storage] S3_* no está configurado: las subidas de imágenes fallarán en producción (el disco local está deshabilitado)."
+      "[Storage] Ni Cloudinary ni S3_* están configurados: las subidas de imágenes fallarán en producción (el disco local está deshabilitado)."
     );
   }
 }

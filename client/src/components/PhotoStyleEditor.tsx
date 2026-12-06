@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Brush, Check, MessageSquare, Palette, RotateCcw, SlidersHorizontal, Sparkles, Star } from "lucide-react";
 import { readSavedFavorites, toggleSavedFavorite } from "@/lib/favorites";
+import { optimizeCloudinaryUrl } from "@/lib/cloudinary";
 
 type BlendMode = "color" | "hue" | "soft-light" | "multiply" | "screen";
 
@@ -144,9 +145,9 @@ export default function PhotoStyleEditor({ featuredItem, item, onOpen, onClose }
             >
               {featuredItem ? (
                 <img
-                  src={featuredItem.imageUrl}
+                  src={optimizeCloudinaryUrl(featuredItem.imageUrl, 900)}
                   alt={featuredItem.title}
-                  className="photo-zoom-image aspect-[4/3] w-full object-cover opacity-85 transition-transform duration-[450ms] ease-out will-change-transform transform hover:scale-[1.06] active:scale-[1.06] group-hover:scale-[1.06] group-active:scale-[1.06]"
+                  className="photo-zoom-image aspect-[4/3] w-full max-w-full object-cover opacity-85 transition-transform duration-[450ms] ease-out will-change-transform transform hover:scale-[1.06] active:scale-[1.06] group-hover:scale-[1.06] group-active:scale-[1.06]"
                 />
               ) : (
                 <div className="flex aspect-[4/3] items-center justify-center text-sm text-muted-foreground">Selecciona una foto de la galería</div>
@@ -166,7 +167,7 @@ export default function PhotoStyleEditor({ featuredItem, item, onOpen, onClose }
             <div className="grid md:grid-cols-[1.2fr_0.8fr]">
               <div className="relative flex min-h-[360px] items-center justify-center overflow-hidden bg-[#09090d] p-4 md:min-h-[620px] md:p-8">
                 <div className="relative w-full overflow-hidden rounded-2xl border border-white/10 bg-black shadow-2xl">
-                  <img src={item.imageUrl} alt={item.title} className="block aspect-[4/3] w-full object-cover" style={{ filter: imageFilter }} />
+                  <img src={optimizeCloudinaryUrl(item.imageUrl, 1200)} alt={item.title} className="block aspect-[4/3] w-full max-w-full object-cover" style={{ filter: imageFilter }} />
                   <div
                     aria-hidden="true"
                     className="pointer-events-none absolute inset-0 transition-opacity duration-200"

@@ -12,6 +12,7 @@ import {
   Star,
 } from "lucide-react";
 import { categoryLabel } from "@/lib/catalog";
+import { optimizeCloudinaryUrl } from "@/lib/cloudinary";
 
 interface CatalogItem {
   id?: number;
@@ -285,11 +286,11 @@ export default function FeaturedCarousel({
                   className="relative h-full w-full shrink-0 overflow-hidden group"
                   onClick={() => openPhoto(item)}
                 >
-                  {/* Imagen completa: sin recortes ni deformaciones */}
+                  {/* Imagen optimizada: Cloudinary se sirve con f_auto/q_auto y ancho acotado */}
                   <img
-                    src={item.imageUrl}
+                    src={optimizeCloudinaryUrl(item.imageUrl, 900)}
                     alt={item.title}
-                    className="h-full w-full object-contain object-center select-none"
+                    className="h-full w-full max-w-full object-cover object-center select-none"
                     loading={index === 0 ? "eager" : "lazy"}
                     draggable={false}
                   />

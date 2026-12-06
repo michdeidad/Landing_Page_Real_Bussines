@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   getUploadsDir,
+  isCloudinaryConfigured,
   isLocalStorageEnabled,
   isObjectStorageConfigured,
   readObjectStorageConfig,
@@ -28,7 +29,15 @@ const LEGACY_R2_KEYS = [
   "R2_PUBLIC_URL",
 ] as const;
 
-const ALL_KEYS = [...S3_KEYS, ...LEGACY_R2_KEYS] as const;
+const CLOUDINARY_KEYS = [
+  "CLOUDINARY_CLOUD_NAME",
+  "CLOUDINARY_API_KEY",
+  "CLOUDINARY_API_SECRET",
+  "CLOUDINARY_UPLOAD_FOLDER",
+  "CLOUDINARY_URL",
+] as const;
+
+const ALL_KEYS = [...S3_KEYS, ...LEGACY_R2_KEYS, ...CLOUDINARY_KEYS] as const;
 
 const savedEnv = Object.fromEntries(
   ALL_KEYS.map(key => [key, process.env[key]])
@@ -61,6 +70,20 @@ afterAll(() => {
 });
 
 describe("almacenamiento de imágenes", () => {
+  it("detecta Cloudinary por variables separadas o por CLOUDINARY_URL", () => {
+    clearObjectStorageEnv();
+    expect(isCloudinaryConfigured()).toBe(false);
+
+    process.env.CLOUDINARY_CLOUD_NAME = "demo";
+    process.env.CLOUDINARY_API_KEY = "key";
+    process.env.CLOUDINARY_API_SECRET = "secret";
+    expect(isCloudinaryConfigured()).toBe(true);
+
+    clearObjectStorageEnv();
+    process.env.CLOUDINARY_URL = "cloudinary://key:secret@demo";
+    expect(isCloudinaryConfigured()).toBe(true);
+  });
+
   it("detecta si el bucket S3 está configurado", () => {
     clearObjectStorageEnv();
     expect(isObjectStorageConfigured()).toBe(false);
