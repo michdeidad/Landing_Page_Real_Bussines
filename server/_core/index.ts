@@ -38,7 +38,7 @@ function validateProductionEnv() {
   }
   if (!isObjectStorageConfigured()) {
     console.warn(
-      "[Storage] R2_* no está configurado: las subidas de imágenes fallarán en producción (el disco local está deshabilitado)."
+      "[Storage] S3_* no está configurado: las subidas de imágenes fallarán en producción (el disco local está deshabilitado)."
     );
   }
 }
@@ -97,13 +97,14 @@ async function startServer() {
     serveStatic(app);
   }
 
-  const port = Number.parseInt(process.env.PORT || "3000", 10);
+  const port = Number.parseInt(process.env.PORT || "3001", 10);
+  const host = "0.0.0.0";
   server.on("error", error => {
     console.error(`[Server] Could not bind to port ${port}:`, error);
     process.exit(1);
   });
-  server.listen(port, () => {
-    console.log(`Server running on http://localhost:${port}/`);
+  server.listen(port, host, () => {
+    console.log(`Server running on http://${host}:${port}/`);
   });
 }
 

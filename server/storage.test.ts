@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -6,11 +6,21 @@ import {
   getUploadsDir,
   isLocalStorageEnabled,
   isObjectStorageConfigured,
+  readObjectStorageConfig,
   storageGet,
   storagePut,
 } from "./storage";
 
-const R2_KEYS = [
+const S3_KEYS = [
+  "S3_ENDPOINT",
+  "S3_REGION",
+  "S3_ACCESS_KEY_ID",
+  "S3_SECRET_ACCESS_KEY",
+  "S3_BUCKET",
+  "S3_PUBLIC_URL",
+] as const;
+
+const LEGACY_R2_KEYS = [
   "R2_ENDPOINT",
   "R2_ACCESS_KEY_ID",
   "R2_SECRET_ACCESS_KEY",
@@ -18,26 +28,31 @@ const R2_KEYS = [
   "R2_PUBLIC_URL",
 ] as const;
 
+const ALL_KEYS = [...S3_KEYS, ...LEGACY_R2_KEYS] as const;
+
 const savedEnv = Object.fromEntries(
-  R2_KEYS.map(key => [key, process.env[key]])
-) as Record<(typeof R2_KEYS)[number], string | undefined>;
+  ALL_KEYS.map(key => [key, process.env[key]])
+) as Record<(typeof ALL_KEYS)[number], string | undefined>;
 
 const createdFiles: string[] = [];
 
-function clearR2Env() {
-  for (const key of R2_KEYS) delete process.env[key];
+function clearObjectStorageEnv() {
+  for (const key of ALL_KEYS) delete process.env[key];
 }
 
-function setFullR2Env() {
-  process.env.R2_ENDPOINT = "https://example.r2.cloudflarestorage.com";
-  process.env.R2_ACCESS_KEY_ID = "test-key";
-  process.env.R2_SECRET_ACCESS_KEY = "test-secret";
-  process.env.R2_BUCKET_NAME = "forros-dynamic-test";
-  process.env.R2_PUBLIC_URL = "https://cdn.example.com";
+function setFullS3Env() {
+  process.env.S3_ENDPOINT = "https://s3.us-west-004.backblazeb2.com";
+  process.env.S3_REGION = "us-west-004";
+  process.env.S3_ACCESS_KEY_ID = "test-key";
+  process.env.S3_SECRET_ACCESS_KEY = "test-secret";
+  process.env.S3_BUCKET = "forros-dynamic-test";
+  process.env.S3_PUBLIC_URL = "https://cdn.example.com/";
 }
+
+beforeAll(() => clearObjectStorageEnv());
 
 afterAll(() => {
-  for (const key of R2_KEYS) {
+  for (const key of ALL_KEYS) {
     const value = savedEnv[key];
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
@@ -46,19 +61,50 @@ afterAll(() => {
 });
 
 describe("almacenamiento de imágenes", () => {
-  it("detecta si el bucket R2 está configurado", () => {
-    clearR2Env();
+  it("detecta si el bucket S3 está configurado", () => {
+    clearObjectStorageEnv();
     expect(isObjectStorageConfigured()).toBe(false);
 
-    setFullR2Env();
+    setFullS3Env();
     expect(isObjectStorageConfigured()).toBe(true);
 
-    delete process.env.R2_PUBLIC_URL;
+    delete process.env.S3_PUBLIC_URL;
     expect(isObjectStorageConfigured()).toBe(false);
   });
 
-  it("guarda los bytes originales en uploads/ cuando R2 no está configurado", async () => {
-    clearR2Env();
+  it("lee la configuración S3 y normaliza la URL pública", () => {
+    clearObjectStorageEnv();
+    setFullS3Env();
+
+    expect(readObjectStorageConfig()).toEqual({
+      endpoint: "https://s3.us-west-004.backblazeb2.com",
+      region: "us-west-004",
+      accessKeyId: "test-key",
+      secretAccessKey: "test-secret",
+      bucket: "forros-dynamic-test",
+      publicUrl: "https://cdn.example.com",
+    });
+  });
+
+  it("acepta las variables R2_* antiguas como alias", () => {
+    clearObjectStorageEnv();
+    process.env.R2_ENDPOINT = "https://example.r2.cloudflarestorage.com";
+    process.env.R2_ACCESS_KEY_ID = "legacy-key";
+    process.env.R2_SECRET_ACCESS_KEY = "legacy-secret";
+    process.env.R2_BUCKET_NAME = "forros-dynamic-legacy";
+    process.env.R2_PUBLIC_URL = "https://legacy.example.com";
+
+    expect(isObjectStorageConfigured()).toBe(true);
+    expect(readObjectStorageConfig()).toMatchObject({
+      endpoint: "https://example.r2.cloudflarestorage.com",
+      region: "auto",
+      bucket: "forros-dynamic-legacy",
+      publicUrl: "https://legacy.example.com",
+    });
+  });
+
+  it("guarda los bytes originales en uploads/ cuando S3 no está configurado", async () => {
+    clearObjectStorageEnv();
 
     // Simula un archivo de imagen binario (cabecera PNG + contenido).
     const original = Buffer.concat([
@@ -89,7 +135,7 @@ describe("almacenamiento de imágenes", () => {
   });
 
   it("deshabilita el disco local en producción para no perder imágenes", async () => {
-    clearR2Env();
+    clearObjectStorageEnv();
     const previousEnv = process.env.NODE_ENV;
     process.env.NODE_ENV = "production";
 
@@ -109,7 +155,7 @@ describe("almacenamiento de imágenes", () => {
   });
 
   it("resuelve URLs locales y remotas sin tocar el archivo", async () => {
-    clearR2Env();
+    clearObjectStorageEnv();
     expect(await storageGet("/uploads/catalog/foto.jpg")).toEqual({
       key: "catalog/foto.jpg",
       url: "/uploads/catalog/foto.jpg",

@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
-import { useAuth } from "@/_core/hooks/useAuth";
 import { useTheme } from "@/contexts/ThemeContext";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -58,8 +57,6 @@ const NAV_LINKS: Array<{ href: string; label: string; icon?: boolean }> = [
 
 export default function Home() {
   const { theme, toggleTheme } = useTheme();
-  const { user } = useAuth();
-  const isAdmin = user?.role === "admin";
 
   // Catalog Filters State
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
@@ -443,9 +440,11 @@ export default function Home() {
               {/* Left Column: Headlines & Call to Actions */}
               <div className="xl:col-span-7 space-y-6 text-left min-w-0">
                 {/* Brand Slogan Badge */}
-                <div className="inline-flex items-center space-x-2 px-4 py-2 sm:px-5 sm:py-2.5 rounded-full border border-primary/30 bg-primary/10 text-primary font-mono text-sm sm:text-base lg:text-lg font-semibold uppercase tracking-wider backdrop-blur shadow-sm">
-                  <span className="w-2.5 h-2.5 rounded-full bg-primary animate-ping" />
-                  <span>Slogan: Versatilidad · Calidad · Protección</span>
+                <div className="inline-flex w-fit max-w-full items-center justify-start gap-2 px-3 py-1 sm:px-4 sm:py-1.5 rounded-xl sm:rounded-full border border-primary/30 bg-primary/10 text-primary font-mono text-[9px] sm:text-xs font-semibold uppercase tracking-normal sm:tracking-widest backdrop-blur shadow-sm min-w-0">
+                  <span className="w-2.5 h-2.5 rounded-full bg-primary animate-ping shrink-0" />
+                  <span className="whitespace-normal break-words max-w-full min-w-0 leading-tight text-left">
+                    Slogan: Versatilidad · Calidad · Protección
+                  </span>
                 </div>
 
                 {/* Main Headline */}
@@ -650,9 +649,12 @@ export default function Home() {
                     </span>
                     <ExternalLink className="w-4 h-4 text-primary shrink-0" />
                   </a>
-                  <div className="flex items-center space-x-2">
-                    <Phone className="w-5 h-5 text-primary shrink-0" />
-                    <span>Tel: 314 317 9787 · 311 273 4249</span>
+                  <div className="flex items-start space-x-2">
+                    <Phone className="w-5 h-5 text-primary shrink-0 mt-0.5" />
+                    <div className="flex flex-col gap-0.5">
+                      <span className="whitespace-nowrap">314 317 9787</span>
+                      <span className="whitespace-nowrap">311 273 4249</span>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -715,20 +717,8 @@ export default function Home() {
                 </p>
               </div>
 
-              {/* Private Admin HUD & Public Favorites */}
+              {/* Public Favorites */}
               <div className="flex items-center gap-3 shrink-0">
-                {isAdmin && (
-                  <div className="text-xs sm:text-sm font-mono text-muted-foreground bg-card px-3.5 py-2 rounded-xl border border-primary/40 shadow-sm flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block animate-pulse" />
-                    <span>
-                      Admin:{" "}
-                      <strong className="text-primary">
-                        {catalogItems?.length || 0}
-                      </strong>{" "}
-                      registros
-                    </span>
-                  </div>
-                )}
                 {favoriteIds.length > 0 && (
                   <button
                     type="button"

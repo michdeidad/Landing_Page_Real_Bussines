@@ -174,20 +174,20 @@ export default function FeaturedCarousel({
         role="region"
         aria-label="Trabajos Destacados"
       >
-        <div className="relative rounded-2xl p-6 sm:p-8 bg-card/90 cyber-panel shadow-2xl border border-primary/20 overflow-hidden flex flex-col items-center text-center justify-center min-h-[360px] sm:min-h-[420px]">
+        <div className="relative rounded-2xl p-6 sm:p-8 bg-card/90 cyber-panel shadow-2xl border border-primary/20 overflow-hidden flex flex-col items-center text-center justify-center min-w-0 min-h-[360px] sm:min-h-[420px]">
           <div className="w-16 h-16 rounded-2xl bg-primary/10 border border-primary/30 flex items-center justify-center text-primary mb-4 shadow-[0_0_25px_rgba(255,30,39,0.3)]">
             <Sparkles className="w-8 h-8" />
           </div>
 
-          <Badge className="bg-primary/10 text-primary border-primary/30 uppercase tracking-widest text-xs sm:text-sm font-semibold px-3 py-1 mb-3">
+          <Badge className="bg-primary/10 text-primary border-primary/30 uppercase tracking-normal sm:tracking-wider text-[9px] min-[400px]:text-[10px] sm:text-xs font-semibold px-2.5 sm:px-4 py-1.5 mb-3 max-w-full whitespace-normal text-center leading-snug break-words min-w-0 overflow-visible">
             Taller Especializado en Bucaramanga
           </Badge>
 
-          <h3 className="text-xl sm:text-2xl lg:text-3xl font-heading font-black text-foreground mb-3 uppercase">
+          <h3 className="text-lg min-[360px]:text-xl sm:text-2xl lg:text-3xl font-heading font-black text-foreground mb-3 uppercase break-words">
             Trabajos <span className="text-primary glow-text">Destacados</span>
           </h3>
 
-          <p className="text-sm sm:text-base text-muted-foreground max-w-md leading-relaxed mb-6 font-normal">
+          <p className="text-sm sm:text-base text-muted-foreground max-w-md leading-relaxed mb-6 font-normal break-words">
             Cuando marques un trabajo como destacado desde el panel
             administrativo, su fotografía real aparecerá aquí. Mientras tanto,
             escríbenos por WhatsApp y te compartimos fotos de proyectos
@@ -198,23 +198,24 @@ export default function FeaturedCarousel({
             href="https://wa.me/573143179787?text=Hola%20Forros%20Dynamic%2C%20quisiera%20solicitar%20fotos%20de%20trabajos%20recientes%20para%20mi%20veh%C3%ADculo."
             target="_blank"
             rel="noopener noreferrer"
+            className="max-w-full"
           >
-            <Button className="cyber-button bg-primary hover:bg-primary/90 text-white font-heading font-bold text-xs sm:text-sm uppercase px-6 py-5 rounded-none shadow-[0_0_20px_rgba(255,30,39,0.4)]">
-              <MessageSquare className="w-4 h-4 mr-2" />
+            <Button className="cyber-button bg-primary hover:bg-primary/90 text-white font-heading font-bold text-[11px] sm:text-sm uppercase px-4 sm:px-6 py-3 sm:py-5 rounded-none shadow-[0_0_20px_rgba(255,30,39,0.4)] whitespace-normal h-auto max-w-full leading-snug text-center">
+              <MessageSquare className="w-4 h-4 mr-2 shrink-0" />
               Solicitar Fotos por WhatsApp
             </Button>
           </a>
 
-          <div className="grid grid-cols-2 gap-3 mt-6 w-full pt-6 border-t border-border/50 text-left">
-            <div className="bg-secondary/40 rounded-xl p-3 flex items-center space-x-2 border border-border/40">
+          <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3 mt-6 w-full pt-6 border-t border-border/50 text-left">
+            <div className="bg-secondary/40 rounded-xl p-3 flex items-center space-x-2 border border-border/40 min-w-0">
               <Shield className="w-4 h-4 text-primary shrink-0" />
-              <span className="text-xs sm:text-sm font-medium text-foreground">
+              <span className="text-xs sm:text-sm font-medium text-foreground break-words min-w-0">
                 Moldes 100% a Medida
               </span>
             </div>
-            <div className="bg-secondary/40 rounded-xl p-3 flex items-center space-x-2 border border-border/40">
+            <div className="bg-secondary/40 rounded-xl p-3 flex items-center space-x-2 border border-border/40 min-w-0">
               <CheckCircle2 className="w-4 h-4 text-green-500 shrink-0" />
-              <span className="text-xs sm:text-sm font-medium text-foreground">
+              <span className="text-xs sm:text-sm font-medium text-foreground break-words min-w-0">
                 Garantía por Escrito
               </span>
             </div>
@@ -234,8 +235,8 @@ export default function FeaturedCarousel({
     >
       {/* Encabezado fuera de la fotografía: no tapa la imagen */}
       <div className="flex items-center justify-between gap-3 px-1 pb-3">
-        <div className="min-w-0">
-          <span className="block text-[10px] sm:text-xs font-mono uppercase tracking-[0.22em] text-primary font-bold">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <span className="block w-fit self-end text-right text-[10px] sm:text-xs font-mono uppercase tracking-[0.22em] text-primary font-bold whitespace-normal">
             Escaparate del Taller
           </span>
           <h3 className="font-heading font-black text-base sm:text-lg text-foreground uppercase leading-tight">

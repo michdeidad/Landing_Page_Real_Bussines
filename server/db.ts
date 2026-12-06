@@ -1,5 +1,6 @@
 import { eq, desc, and } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/mysql2";
+import { drizzle, type MySql2Database } from "drizzle-orm/mysql2";
+import mysql from "mysql2/promise";
 import {
   InsertUser,
   users,
@@ -8,12 +9,45 @@ import {
   CatalogItem,
 } from "../drizzle/schema";
 
-let _db: ReturnType<typeof drizzle> | null = null;
+let _db: MySql2Database | null = null;
+
+function isLocalDatabaseHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return (
+    host === "localhost" ||
+    host === "127.0.0.1" ||
+    host === "::1" ||
+    host === "0.0.0.0"
+  );
+}
+
+/**
+ * TiDB Cloud y casi todos los MySQL remotos exigen TLS. Se activa si la URL
+ * trae parámetros `ssl`/`tls` o si el host no es local. No se desactiva la
+ * verificación del certificado; para una CA privada, añádela a DATABASE_URL.
+ */
+export function databaseNeedsSsl(databaseUrl: string): boolean {
+  if (/[?&](ssl|tls)(=|&|$)/i.test(databaseUrl)) return true;
+  try {
+    const { hostname } = new URL(databaseUrl);
+    return hostname !== "" && !isLocalDatabaseHost(hostname);
+  } catch {
+    return false;
+  }
+}
 
 export async function getDb() {
-  if (!_db && process.env.DATABASE_URL) {
+  const connectionString = process.env.DATABASE_URL;
+  if (!_db && connectionString) {
     try {
-      _db = drizzle(process.env.DATABASE_URL);
+      const pool = mysql.createPool({
+        uri: connectionString,
+        ssl: databaseNeedsSsl(connectionString)
+          ? { rejectUnauthorized: true }
+          : undefined,
+        connectionLimit: 10,
+      });
+      _db = drizzle(pool);
     } catch (error) {
       console.warn("[Database] Failed to connect:", error);
       _db = null;
