@@ -3,11 +3,13 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import {
+  cloudinaryPublicIdFromUrl,
   getUploadsDir,
   isCloudinaryConfigured,
   isLocalStorageEnabled,
   isObjectStorageConfigured,
   readObjectStorageConfig,
+  storageDelete,
   storageGet,
   storagePut,
 } from "./storage";
@@ -82,6 +84,31 @@ describe("almacenamiento de imágenes", () => {
     clearObjectStorageEnv();
     process.env.CLOUDINARY_URL = "cloudinary://key:secret@demo";
     expect(isCloudinaryConfigured()).toBe(true);
+  });
+
+  it("extrae el public_id de URLs de Cloudinary y no falla al borrar sin configurar", async () => {
+    clearObjectStorageEnv();
+
+    expect(
+      cloudinaryPublicIdFromUrl(
+        "https://res.cloudinary.com/demo/image/upload/v123/forros-dynamic/catalog/foto.jpg"
+      )
+    ).toBe("forros-dynamic/catalog/foto");
+    expect(
+      cloudinaryPublicIdFromUrl(
+        "https://res.cloudinary.com/demo/image/upload/f_auto,q_auto,w_900/v123/forros-dynamic/catalog/foto.jpg"
+      )
+    ).toBe("forros-dynamic/catalog/foto");
+    expect(
+      cloudinaryPublicIdFromUrl("https://cdn.example.com/catalog/foto.jpg")
+    ).toBeNull();
+
+    // Sin Cloudinary configurado no intenta red y no lanza.
+    await expect(
+      storageDelete(
+        "https://res.cloudinary.com/demo/image/upload/v123/forros-dynamic/catalog/foto.jpg"
+      )
+    ).resolves.toBeUndefined();
   });
 
   it("detecta si el bucket S3 está configurado", () => {

@@ -11,7 +11,7 @@ import { publicProcedure, router, adminProcedure } from "./_core/trpc";
 import { z } from "zod";
 import * as db from "./db";
 import { TRPCError } from "@trpc/server";
-import { ObjectStorageError, storagePut } from "./storage";
+import { ObjectStorageError, storageDelete, storagePut } from "./storage";
 
 export { verifyAdminSecretHash } from "./_core/adminAuth";
 
@@ -352,6 +352,12 @@ export const appRouter = router({
             db.normalizeOptional(existing.whatsappMessage) ?? defaultWhatsappMessage,
         });
 
+        // Si la imagen fue reemplazada, borra la anterior de Cloudinary.
+        // Un fallo remoto no debe romper una edición ya guardada.
+        if (finalImageUrl !== existing.imageUrl) {
+          await storageDelete(existing.imageUrl);
+        }
+
         return { success: true };
       }),
 
@@ -362,7 +368,16 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ input }) => {
-        return await db.deleteCatalogItem(input.id);
+        const existing = await db.getCatalogItemById(input.id);
+        const result = await db.deleteCatalogItem(input.id);
+
+        // Borra la imagen de Cloudinary solo después de eliminar el registro.
+        // storageDelete no lanza si Cloudinary falla o no está configurado.
+        if (existing?.imageUrl) {
+          await storageDelete(existing.imageUrl);
+        }
+
+        return result;
       }),
 
     toggleFeatured: adminProcedure

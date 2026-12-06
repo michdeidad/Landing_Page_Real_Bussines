@@ -253,6 +253,91 @@ async function storagePutCloudinary(
   };
 }
 
+/**
+ * Extrae el `public_id` de una URL de Cloudinary. Devuelve null si la URL no
+ * pertenece a Cloudinary o no tiene el formato esperado.
+ */
+export function cloudinaryPublicIdFromUrl(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    if (parsed.hostname !== "res.cloudinary.com") return null;
+
+    const marker = "/image/upload/";
+    const index = parsed.pathname.indexOf(marker);
+    if (index === -1) return null;
+
+    const segments = parsed.pathname
+      .slice(index + marker.length)
+      .split("/")
+      .filter(Boolean);
+    if (segments.length === 0) return null;
+
+    // La versión (v123) marca dónde empieza el public_id. Si no hay versión,
+    // salta una posible transformación inicial (f_auto,q_auto,w_900...).
+    const versionIndex = segments.findIndex((segment) => /^v\d+$/.test(segment));
+    let start = versionIndex >= 0 ? versionIndex + 1 : 0;
+    if (versionIndex < 0 && segments.length > 1) {
+      const first = segments[0];
+      if (
+        first.includes(",") ||
+        /^(?:f_auto|q_auto|w_\d+|c_[a-z]+|h_\d+)$/.test(first)
+      ) {
+        start = 1;
+      }
+    }
+
+    const publicIdParts = segments.slice(start);
+    if (publicIdParts.length === 0) return null;
+
+    const file = publicIdParts.pop() as string;
+    publicIdParts.push(file.replace(/\.[^.]+$/, ""));
+    return publicIdParts.join("/");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Borra una imagen de Cloudinary si la URL pertenece a Cloudinary y el
+ * proveedor está configurado. Nunca lanza: un fallo de borrado remoto no debe
+ * romper la edición o el borrado del catálogo.
+ */
+export async function storageDelete(url: string): Promise<void> {
+  if (!url || !isCloudinaryConfigured()) return;
+
+  const publicId = cloudinaryPublicIdFromUrl(url);
+  if (!publicId) return;
+
+  const config = readCloudinaryConfig();
+  const timestamp = Math.floor(Date.now() / 1000);
+  const params = { public_id: publicId, timestamp: String(timestamp) };
+  const signature = cloudinarySignature(params, config.apiSecret);
+
+  const form = new FormData();
+  form.append("public_id", publicId);
+  form.append("timestamp", params.timestamp);
+  form.append("api_key", config.apiKey);
+  form.append("signature", signature);
+
+  try {
+    const response = await fetch(
+      `https://api.cloudinary.com/v1_1/${encodeURIComponent(config.cloudName)}/image/destroy`,
+      { method: "POST", body: form },
+    );
+    if (!response.ok) {
+      console.warn(
+        "[Storage] Cloudinary no pudo borrar la imagen:",
+        response.status,
+      );
+    }
+  } catch (error) {
+    console.warn(
+      "[Storage] Error al borrar la imagen en Cloudinary:",
+      error instanceof Error ? error.name : "Error",
+    );
+  }
+}
+
 let client: S3Client | null = null;
 let clientFingerprint = "";
 
