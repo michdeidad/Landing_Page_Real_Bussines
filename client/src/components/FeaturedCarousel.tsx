@@ -228,19 +228,21 @@ export default function FeaturedCarousel({
 
   return (
     <div
-      className="relative w-full select-none"
+      className="relative w-full max-w-full min-w-0 select-none overflow-x-clip"
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
       role="region"
       aria-label="Escaparate de Trabajos Destacados"
     >
-      {/* Encabezado fuera de la fotografía: no tapa la imagen */}
+      {/* Encabezado fuera de la fotografía: no tapa la imagen.
+          La columna se ajusta al ancho del título para que la etiqueta
+          superior quede alineada con su borde derecho, sin desplazarse. */}
       <div className="flex items-center justify-between gap-3 px-1 pb-3">
-        <div className="flex min-w-0 flex-1 flex-col">
-          <span className="block w-fit self-end text-right text-[10px] sm:text-xs font-mono uppercase tracking-[0.22em] text-primary font-bold whitespace-normal">
+        <div className="min-w-0">
+          <span className="block w-full text-right text-[10px] sm:text-xs font-mono uppercase tracking-[0.18em] sm:tracking-[0.22em] text-primary font-bold leading-none whitespace-normal">
             Escaparate del Taller
           </span>
-          <h3 className="font-heading font-black text-base sm:text-lg text-foreground uppercase leading-tight">
+          <h3 className="mt-1.5 font-heading font-black text-base sm:text-lg text-foreground uppercase leading-tight">
             Trabajos Destacados
           </h3>
         </div>
@@ -256,7 +258,7 @@ export default function FeaturedCarousel({
         <div className="relative">
           <div
             ref={viewportRef}
-            className="relative aspect-[4/3] sm:aspect-[16/10] overflow-hidden bg-black/60 cursor-grab active:cursor-grabbing"
+            className="relative aspect-[4/3] sm:aspect-[16/10] overflow-hidden bg-neutral-950 cursor-grab active:cursor-grabbing"
             style={{ touchAction: "pan-y" }}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
@@ -286,14 +288,34 @@ export default function FeaturedCarousel({
                   className="relative h-full w-full shrink-0 overflow-hidden group"
                   onClick={() => openPhoto(item)}
                 >
-                  {/* Imagen optimizada: Cloudinary se sirve con f_auto/q_auto y ancho acotado */}
+                  {/* Resplandor ambiental: la misma foto muy desenfocada aporta
+                      el color del tapizado detrás del cristal */}
                   <img
                     src={optimizeCloudinaryUrl(item.imageUrl, 900)}
-                    alt={item.title}
-                    className="h-full w-full max-w-full object-cover object-center select-none"
+                    alt=""
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-30 blur-2xl saturate-150 select-none"
                     loading={index === 0 ? "eager" : "lazy"}
                     draggable={false}
                   />
+
+                  {/* Cristal esmerilado: el fondo translúcido + desenfoque deja
+                      ver el resplandor sin competir con la foto principal */}
+                  <div className="relative flex h-full w-full items-center justify-center overflow-hidden border border-white/15 bg-white/[0.05] backdrop-blur-xl">
+                    {/* Highlight superior y viñeta suave con tinte del tema */}
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/10 via-transparent to-primary/10" />
+                    <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-white/30" />
+
+                    {/* Foto completa: object-contain evita recortar cabeceras,
+                        costuras o bordes importantes del tapizado */}
+                    <img
+                      src={optimizeCloudinaryUrl(item.imageUrl, 900)}
+                      alt={item.title}
+                      className="relative z-10 block h-full w-full max-h-full max-w-full object-contain object-center select-none"
+                      loading={index === 0 ? "eager" : "lazy"}
+                      draggable={false}
+                    />
+                  </div>
                 </div>
               ))}
             </div>

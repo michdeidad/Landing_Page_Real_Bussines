@@ -842,17 +842,32 @@ export default function Home() {
                     key={item.id}
                     className="cyber-panel overflow-hidden rounded-2xl border-border bg-card flex flex-col justify-between group shadow-sm hover:shadow-xl transition-all"
                   >
-                    {/* Foto optimizada con relación de aspecto estable, sin elementos encima */}
+                    {/* Foto completa con cristal esmerilado: la imagen no se
+                        recorta y el espacio sobrante conserva el color de la foto */}
                     <div
-                      className="relative aspect-4/3 w-full bg-black/50 overflow-hidden cursor-pointer"
+                      className="relative aspect-4/3 w-full overflow-hidden cursor-pointer bg-slate-950/45"
                       onClick={() => setActiveItem(item)}
                     >
+                      {/* Resplandor ambiental con la misma foto desenfocada */}
                       <img
                         src={optimizeCloudinaryUrl(item.imageUrl, 600)}
-                        alt={item.title}
-                        className="h-full w-full max-w-full object-cover object-center select-none"
+                        alt=""
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-30 blur-2xl saturate-150 select-none"
                         loading="lazy"
                       />
+                      <div className="relative flex h-full w-full items-center justify-center overflow-hidden border border-white/15 bg-white/[0.05] backdrop-blur-xl">
+                        {/* Highlight superior y viñeta suave con tinte del tema */}
+                        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/10 via-transparent to-primary/10" />
+                        <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-white/30" />
+
+                        <img
+                          src={optimizeCloudinaryUrl(item.imageUrl, 600)}
+                          alt={item.title}
+                          className="relative z-10 block h-full w-full max-h-full max-w-full object-contain object-center select-none"
+                          loading="lazy"
+                        />
+                      </div>
                     </div>
 
                     {/* Card Content & Direct WhatsApp Action */}
