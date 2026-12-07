@@ -44,6 +44,13 @@ function validateProductionEnv() {
 }
 
 async function startServer() {
+  // Render (y otros hostings) no siempre define NODE_ENV. `pnpm dev` lo fija
+  // explícitamente en "development", así que si falta asumimos producción:
+  // sirve los archivos de dist/public y exige las variables de producción.
+  if (!process.env.NODE_ENV) {
+    process.env.NODE_ENV = "production";
+  }
+
   validateProductionEnv();
 
   const app = express();
@@ -97,7 +104,10 @@ async function startServer() {
     serveStatic(app);
   }
 
-  const port = Number.parseInt(process.env.PORT || "3001", 10);
+  // Render inyecta su propio PORT. En producción arrancamos en 3000 si falta;
+  // en desarrollo se conserva 3001 para no romper el flujo local.
+  const defaultPort = process.env.NODE_ENV === "development" ? "3001" : "3000";
+  const port = Number.parseInt(process.env.PORT || defaultPort, 10);
   const host = "0.0.0.0";
   server.on("error", error => {
     console.error(`[Server] Could not bind to port ${port}:`, error);

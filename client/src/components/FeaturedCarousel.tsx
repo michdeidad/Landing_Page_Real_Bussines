@@ -310,7 +310,7 @@ export default function FeaturedCarousel({
                         costuras o bordes importantes del tapizado */}
                     <img
                       src={optimizeCloudinaryUrl(item.imageUrl, 900)}
-                      alt={item.title}
+                      alt={`${item.title} — ${categoryLabel(item.category)} en Bucaramanga`}
                       className="relative z-10 block h-full w-full max-h-full max-w-full object-contain object-center select-none"
                       loading={index === 0 ? "eager" : "lazy"}
                       draggable={false}

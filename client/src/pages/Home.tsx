@@ -863,7 +863,7 @@ export default function Home() {
 
                         <img
                           src={optimizeCloudinaryUrl(item.imageUrl, 600)}
-                          alt={item.title}
+                          alt={`${item.title} — ${categoryLabel(item.category)} en Bucaramanga`}
                           className="relative z-10 block h-full w-full max-h-full max-w-full object-contain object-center select-none"
                           loading="lazy"
                         />
@@ -1830,7 +1830,7 @@ export default function Home() {
               <div className="relative flex w-full min-h-[260px] min-w-0 shrink-0 items-center justify-center overflow-hidden bg-black p-4 pt-14 md:w-3/5 md:pt-4">
                 <img
                   src={optimizeCloudinaryUrl(activeItem.imageUrl, 1400)}
-                  alt={activeItem.title}
+                  alt={`${activeItem.title} — ${categoryLabel(activeItem.category)} en Bucaramanga`}
                   className="block h-auto max-h-[45vh] max-w-full object-contain md:max-h-[75vh]"
                 />
               </div>
