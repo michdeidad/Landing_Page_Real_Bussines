@@ -68,8 +68,9 @@ async function startServer() {
     next();
   });
 
-  // Keep upload requests bounded: a 5 MB image becomes roughly 6.7 MB in base64.
-  app.use(express.json({ limit: "10mb" }));
+  // Keep upload requests bounded: 8 MB de imagen ya optimizada ocupan ~11 MB
+  // en base64, así que el body se corta en 12 MB para proteger la RAM de Render.
+  app.use(express.json({ limit: "12mb" }));
   app.use(express.urlencoded({ limit: "1mb", extended: false }));
   app.use("/api", (_req, res, next) => {
     res.setHeader("Cache-Control", "no-store");
@@ -103,6 +104,27 @@ async function startServer() {
   } else {
     serveStatic(app);
   }
+
+  // Si el body supera el límite, responde JSON claro en vez del HTML por defecto
+  // de Express (el navegador del admin muestra el mensaje tal cual).
+  app.use(
+    (
+      error: { type?: string; status?: number },
+      _req: express.Request,
+      res: express.Response,
+      next: express.NextFunction
+    ) => {
+      if (error?.type === "entity.too.large" || error?.status === 413) {
+        res.status(413).json({
+          error: "PAYLOAD_TOO_LARGE",
+          message:
+            "La imagen es demasiado grande. El máximo tras la optimización es 8 MB.",
+        });
+        return;
+      }
+      next(error);
+    }
+  );
 
   // Render inyecta su propio PORT. En producción arrancamos en 3000 si falta;
   // en desarrollo se conserva 3001 para no romper el flujo local.

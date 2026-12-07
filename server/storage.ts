@@ -193,10 +193,15 @@ async function storagePutCloudinary(
 ): Promise<{ key: string; url: string }> {
   const timestamp = Math.floor(Date.now() / 1000);
   const baseName = (key.split("/").pop() || "image").replace(/\.[^.]+$/, "");
+  // Transformación entrante: Cloudinary guarda la versión ya optimizada
+  // (máx. 1600 px de ancho, calidad auto y formato WebP) sin castigar
+  // costuras, texturas ni colores del tapizado.
+  const transformation = "c_limit,w_1600/q_auto:best/f_webp";
   const params = {
     folder: config.folder,
     public_id: baseName,
     timestamp: String(timestamp),
+    transformation,
   };
   const signature = cloudinarySignature(params, config.apiSecret);
 
@@ -209,6 +214,7 @@ async function storagePutCloudinary(
   form.append("timestamp", params.timestamp);
   form.append("folder", params.folder);
   form.append("public_id", params.public_id);
+  form.append("transformation", params.transformation);
   form.append("signature", signature);
 
   let response: Response;

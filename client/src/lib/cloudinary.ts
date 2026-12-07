@@ -1,22 +1,38 @@
 /**
  * Optimiza una URL de Cloudinary para servir la imagen con formato y calidad
  * automáticos y un ancho acotado (menos peso en el plan gratuito).
- * Las URLs de otros proveedores (S3, /uploads, etc.) se devuelven sin cambios.
+ *
+ * Solo modifica URLs absolutas de `res.cloudinary.com`. Rutas locales
+ * (`/uploads/...`), enlaces de S3, otros dominios o URLs que ya vienen
+ * optimizadas se devuelven tal cual para no romper nada.
  */
-export function optimizeCloudinaryUrl(url: string, width = 900): string {
-  if (!url || !url.includes("res.cloudinary.com")) return url;
+const CLOUDINARY_HOST_PATTERN = /^https?:\/\/res\.cloudinary\.com\//i;
+const UPLOAD_MARKER = "/image/upload/";
+const DEFAULT_WIDTH = 900;
 
-  const marker = "/image/upload/";
-  const index = url.indexOf(marker);
-  if (index === -1) return url;
+export function optimizeCloudinaryUrl(url: string, width = DEFAULT_WIDTH): string {
+  if (!url) return url;
+  if (!CLOUDINARY_HOST_PATTERN.test(url)) return url;
 
-  const afterUpload = url.slice(index + marker.length);
+  const markerIndex = url.indexOf(UPLOAD_MARKER);
+  if (markerIndex === -1) return url;
+
+  const afterUpload = url.slice(markerIndex + UPLOAD_MARKER.length);
+  if (!afterUpload) return url;
+
   const firstSegment = afterUpload.split("/")[0] || "";
 
-  // Si ya trae una transformación de Cloudinary, no la duplicamos.
-  if (firstSegment.includes("f_auto") || firstSegment.includes("q_auto")) {
+  // Si la primera parte ya trae una transformación de formato/calidad, no
+  // duplicamos el segmento ni reescribimos la URL existente.
+  if (/(^|,)(f_auto|q_auto)(,|$)/.test(firstSegment)) {
     return url;
   }
 
-  return `${url.slice(0, index + marker.length)}f_auto,q_auto,w_${width}/${afterUpload}`;
+  const safeWidth =
+    Number.isFinite(width) && width > 0 ? Math.round(width) : DEFAULT_WIDTH;
+
+  // Cloudinary admite transformaciones encadenadas separadas por "/": si la
+  // URL ya trae una (por ejemplo c_limit,w_1600), anteponemos la nuestra como
+  // un segmento más en vez de reemplazar la del usuario.
+  return `${url.slice(0, markerIndex + UPLOAD_MARKER.length)}f_auto,q_auto,w_${safeWidth}/${afterUpload}`;
 }

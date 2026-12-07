@@ -28,8 +28,16 @@ import {
   Pencil,
   X,
   LogOut,
+  Loader2,
 } from "lucide-react";
 import { categoryLabel } from "@/lib/catalog";
+import {
+  formatBytes,
+  isAcceptedImage,
+  optimizeImageForUpload,
+  MAX_INPUT_BYTES,
+  type OptimizedImage,
+} from "@/lib/imageOptimization";
 
 export default function AdminPage() {
   const [secretKey, setSecretKey] = useState("");
@@ -52,6 +60,8 @@ export default function AdminPage() {
   const [imageUrl, setImageUrl] = useState("");
   const [imageData, setImageData] = useState("");
   const [imageFileName, setImageFileName] = useState("");
+  const [imageStats, setImageStats] = useState<OptimizedImage | null>(null);
+  const [isProcessingImage, setIsProcessingImage] = useState(false);
   const [category, setCategory] = useState<
     "asientos" | "volantes" | "puertas" | "techo" | "tapetes" | "accesorios"
   >("asientos");
@@ -108,6 +118,7 @@ export default function AdminPage() {
     setImageUrl("");
     setImageData("");
     setImageFileName("");
+    setImageStats(null);
     setCategory("asientos");
     setStyle("deportivo_racing");
     setTapeteType("");
@@ -172,8 +183,61 @@ export default function AdminPage() {
     loginMutation.mutate({ secretKey });
   };
 
+  /**
+   * Valida y comprime la foto en el navegador antes de enviarla: máximo 15 MB
+   * de entrada, lado mayor 1600 px y salida WebP (o JPEG si no hay soporte).
+   */
+  const handleImageFileChange = async (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    if (!isAcceptedImage(file)) {
+      toast.error("Formato no compatible. Usa JPG, PNG, WEBP o HEIC.");
+      input.value = "";
+      return;
+    }
+    if (file.size > MAX_INPUT_BYTES) {
+      toast.error(
+        `La imagen pesa ${formatBytes(file.size)} y el máximo es 15 MB.`
+      );
+      input.value = "";
+      return;
+    }
+
+    setIsProcessingImage(true);
+    setImageStats(null);
+    setImageData("");
+    setImageFileName("");
+
+    try {
+      const optimized = await optimizeImageForUpload(file);
+      setImageData(optimized.dataUrl);
+      setImageFileName(file.name);
+      setImageStats(optimized);
+      toast.success(
+        `Imagen optimizada: ${formatBytes(optimized.originalBytes)} → ${formatBytes(optimized.optimizedBytes)}`
+      );
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "No se pudo procesar la imagen.";
+      toast.error(message);
+      input.value = "";
+    } finally {
+      setIsProcessingImage(false);
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isProcessingImage) {
+      toast.error("Espera a que termine la optimización de la imagen.");
+      return;
+    }
     if (!title || (!imageUrl && !imageData && editingId === null)) {
       toast.error("Título y una fotografía son obligatorios");
       return;
@@ -207,6 +271,7 @@ export default function AdminPage() {
     setImageUrl(item.imageUrl);
     setImageData("");
     setImageFileName("");
+    setImageStats(null);
     setCategory(item.category);
     setStyle(item.style);
     setTapeteType((item.tapeteType as "" | "termoformado_3d" | "normal") || "");
@@ -414,27 +479,40 @@ export default function AdminPage() {
                     </Label>
                     <Input
                       type="file"
-                      accept="image/png,image/jpeg,image/webp"
-                      className="mt-1.5 cursor-pointer file:mr-3 file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-1 file:text-xs file:font-bold file:text-white"
-                      onChange={event => {
-                        const file = event.target.files?.[0];
-                        if (!file) return;
-                        if (file.size > 5 * 1024 * 1024) {
-                          toast.error("La imagen debe pesar menos de 5 MB.");
-                          event.currentTarget.value = "";
-                          return;
-                        }
-                        setImageFileName(file.name);
-                        const reader = new FileReader();
-                        reader.onload = () =>
-                          setImageData(String(reader.result || ""));
-                        reader.readAsDataURL(file);
-                      }}
+                      accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+                      disabled={isProcessingImage}
+                      className="mt-1.5 cursor-pointer file:mr-3 file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-1 file:text-xs file:font-bold file:text-white disabled:cursor-not-allowed disabled:opacity-60"
+                      onChange={handleImageFileChange}
                     />
-                    {imageFileName && (
-                      <div className="mt-2 flex items-center gap-2 rounded-lg border border-primary/25 bg-primary/10 p-2 text-xs text-primary">
-                        <CheckCircle2 className="h-4 w-4" /> {imageFileName}{" "}
-                        listo para subir
+                    {isProcessingImage && (
+                      <div className="mt-2 flex items-center gap-2 rounded-lg border border-border bg-secondary/40 p-2 text-xs text-muted-foreground">
+                        <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                        Optimizando imagen…
+                      </div>
+                    )}
+                    {!isProcessingImage && imageFileName && imageStats && (
+                      <div className="mt-2 space-y-1.5">
+                        <div className="flex items-center gap-2 rounded-lg border border-primary/25 bg-primary/10 p-2 text-xs text-primary">
+                          <CheckCircle2 className="h-4 w-4 shrink-0" />
+                          <span className="min-w-0 truncate">
+                            {imageFileName} listo para subir
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] text-muted-foreground">
+                          <span className="rounded-md border border-border bg-secondary/40 px-1.5 py-0.5">
+                            Original {formatBytes(imageStats.originalBytes)}
+                          </span>
+                          <span aria-hidden="true">→</span>
+                          <span className="rounded-md border border-primary/30 bg-primary/10 px-1.5 py-0.5 text-primary">
+                            Optimizada {formatBytes(imageStats.optimizedBytes)}
+                          </span>
+                          <span className="text-muted-foreground/80">
+                            {imageStats.width}×{imageStats.height} ·{" "}
+                            {imageStats.format === "image/webp"
+                              ? "WEBP"
+                              : "JPEG"}
+                          </span>
+                        </div>
                       </div>
                     )}
                     {imageData && (
@@ -456,9 +534,9 @@ export default function AdminPage() {
                       />
                     </div>
                     <p className="mt-1 text-[11px] text-muted-foreground">
-                      PNG, JPG o WEBP, máximo 5 MB. Se guarda el archivo original
-                      sin recortes ni cambios de tamaño; en el catálogo solo se
-                      guarda la URL pública.
+                      JPG, PNG, WEBP o HEIC, máximo 15 MB. La foto se optimiza
+                      automáticamente a WEBP (lado mayor 1600 px) antes de
+                      subirse; en el catálogo solo se guarda la URL pública.
                     </p>
                   </div>
                 </div>
@@ -619,15 +697,19 @@ export default function AdminPage() {
                   <Button
                     type="submit"
                     disabled={
-                      createMutation.isPending || updateMutation.isPending
+                      isProcessingImage ||
+                      createMutation.isPending ||
+                      updateMutation.isPending
                     }
                     className="bg-primary hover:bg-primary/90 text-white font-heading font-bold px-8 py-2.5 rounded-xl shadow-[0_0_20px_rgba(255,30,39,0.3)]"
                   >
-                    {createMutation.isPending || updateMutation.isPending
-                      ? "Guardando..."
-                      : editingId !== null
-                        ? "Guardar Cambios"
-                        : "Publicar Trabajo"}
+                    {isProcessingImage
+                      ? "Optimizando imagen..."
+                      : createMutation.isPending || updateMutation.isPending
+                        ? "Guardando..."
+                        : editingId !== null
+                          ? "Guardar Cambios"
+                          : "Publicar Trabajo"}
                   </Button>
 
                   {editingId !== null && (

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   ChevronLeft,
   ChevronRight,
@@ -10,6 +11,7 @@ import {
   Sparkles,
   MessageSquare,
   Star,
+  Loader2,
 } from "lucide-react";
 import { categoryLabel } from "@/lib/catalog";
 import { optimizeCloudinaryUrl } from "@/lib/cloudinary";
@@ -30,6 +32,8 @@ interface CatalogItem {
 
 interface FeaturedCarouselProps {
   items?: CatalogItem[];
+  /** true solo mientras la primera consulta está en curso y no hay caché. */
+  isLoading?: boolean;
   onSelectPhoto?: (item: CatalogItem) => void;
 }
 
@@ -37,6 +41,8 @@ const AUTO_SLIDE_MS = 3000; // Ritmo ágil pero cómodo para apreciar cada traba
 const TRANSITION_MS = 600; // Transición suave y rápida entre fotos
 const DRAG_THRESHOLD_RATIO = 0.16;
 const DRAG_SENSITIVITY_PX = 6;
+const HERO_IMAGE_WIDTH = 1200; // ancho suficiente para el Hero en pantallas 2x
+const HERO_AMBIENT_WIDTH = 480; // el resplandor va desenfocado: no necesita detalle
 
 /**
  * Escaparate de trabajos destacados del Hero.
@@ -48,8 +54,80 @@ const DRAG_SENSITIVITY_PX = 6;
  * Solo muestra trabajos reales marcados como destacados (featured = 1) desde
  * el panel /admin. Sin datos simulados ni estados vacíos con enlaces rotos.
  */
+/**
+ * Esqueleto del carrusel mientras llega la primera respuesta de la API.
+ * Mantiene el mismo alto y la estética dark/glass para evitar saltos y que
+ * nunca aparezca por error el mensaje de "sin trabajos".
+ */
+function FeaturedCarouselSkeleton() {
+  return (
+    <div
+      className="relative w-full max-w-full min-w-0 select-none overflow-x-clip"
+      role="status"
+      aria-live="polite"
+      aria-label="Cargando trabajos destacados"
+    >
+      <span className="sr-only">Cargando trabajos destacados…</span>
+
+      <div className="flex items-center justify-between gap-3 px-1 pb-3">
+        <div className="w-full max-w-[220px] min-w-0 space-y-2">
+          <Skeleton className="h-2.5 w-28 bg-white/10" />
+          <Skeleton className="h-4 w-44 bg-white/10" />
+        </div>
+        <Skeleton className="h-6 w-16 shrink-0 bg-primary/20" />
+      </div>
+
+      <div className="relative rounded-2xl bg-card/90 cyber-panel shadow-2xl border border-white/10 overflow-hidden">
+        <div className="relative aspect-[4/3] sm:aspect-[16/10] overflow-hidden bg-neutral-950">
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/5 via-transparent to-primary/10" />
+          <div className="absolute inset-0 flex items-center justify-center">
+            <div className="flex flex-col items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] px-6 py-5 backdrop-blur-xl">
+              <Loader2 className="h-7 w-7 animate-spin text-primary" />
+              <span className="text-[11px] sm:text-xs font-mono uppercase tracking-[0.18em] text-muted-foreground">
+                Cargando trabajos
+              </span>
+            </div>
+          </div>
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-white/20" />
+        </div>
+
+        <div className="p-4 sm:p-5 space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="w-full space-y-2">
+              <Skeleton className="h-4 w-3/4 bg-white/10" />
+              <Skeleton className="h-3 w-1/2 bg-white/10" />
+            </div>
+            <Skeleton className="h-8 w-24 shrink-0 bg-white/10" />
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <Skeleton className="h-5 w-24 bg-white/10" />
+            <Skeleton className="h-5 w-20 bg-white/10" />
+          </div>
+
+          <div className="flex items-center justify-between gap-3">
+            <Skeleton className="h-8 w-20 bg-white/10" />
+            <div className="flex items-center gap-1.5">
+              <Skeleton className="h-2 w-6 rounded-full bg-primary/40" />
+              <Skeleton className="h-2 w-2 rounded-full bg-white/15" />
+              <Skeleton className="h-2 w-2 rounded-full bg-white/15" />
+            </div>
+            <Skeleton className="h-8 w-8 rounded-full bg-white/10" />
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 pt-2 border-t border-border/40">
+            <Skeleton className="h-10 rounded-xl bg-white/[0.06]" />
+            <Skeleton className="h-10 rounded-xl bg-white/[0.06]" />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function FeaturedCarousel({
   items,
+  isLoading = false,
   onSelectPhoto,
 }: FeaturedCarouselProps) {
   // Only use real items; no mock or fake items allowed
@@ -71,6 +149,16 @@ export default function FeaturedCarousel({
 
   /** Posición actual en el rail extendido (índice del medio para empezar). */
   const railIndexRef = useRef(slidesCount); // empieza en la primera copia real
+  // Con una sola foto el rail no se duplica: cualquier desplazamiento dejaría
+  // el marco en negro. Forzamos la posición 0 y acotamos el índice al rango
+  // válido de la segunda copia cuando sí hay varias diapositivas.
+  const railPosition =
+    slidesCount > 1
+      ? Math.max(
+          slidesCount,
+          Math.min(railIndexRef.current, slidesCount * 2 - 1)
+        )
+      : 0;
 
   const goTo = useCallback(
     (logicalIndex: number) => {
@@ -85,14 +173,32 @@ export default function FeaturedCarousel({
   const nextSlide = useCallback(() => goTo(currentIndex + 1), [goTo, currentIndex]);
   const prevSlide = useCallback(() => goTo(currentIndex - 1), [goTo, currentIndex]);
 
-  // Sincroniza el DOM del rail tras cambios de índice (sin transición al reiniciar bucle).
+  // Sincroniza el DOM del rail tras cambios de índice. Con una sola foto no
+  // hay bucle: la diapositiva debe quedarse siempre en la posición 0.
   useEffect(() => {
-    if (slidesCount <= 1) return;
     const rail = railRef.current;
     if (!rail) return;
-    const target = railIndexRef.current;
-    rail.style.transition = "transform 600ms cubic-bezier(0.4, 0, 0.2, 1)";
-    rail.style.transform = `translateX(-${target * 100}%)`;
+
+    if (slidesCount <= 1) {
+      railIndexRef.current = 0;
+      rail.style.transition = "none";
+      rail.style.transform = "translateX(0%)";
+      return;
+    }
+
+    // Al cambiar la cantidad de destacados, el índice guardado puede quedar
+    // fuera de la segunda copia del rail; lo recolocamos sin animar el salto.
+    const needsReposition =
+      railIndexRef.current < slidesCount ||
+      railIndexRef.current >= slidesCount * 2;
+    if (needsReposition) {
+      railIndexRef.current = currentIndex + slidesCount;
+    }
+
+    rail.style.transition = needsReposition
+      ? "none"
+      : `transform ${TRANSITION_MS}ms cubic-bezier(0.4, 0, 0.2, 1)`;
+    rail.style.transform = `translateX(-${railIndexRef.current * 100}%)`;
   }, [currentIndex, slidesCount]);
 
   // Deslizamiento automático suave; se pausa al interactuar con el puntero.
@@ -167,7 +273,12 @@ export default function FeaturedCarousel({
     onSelectPhoto?.(item);
   };
 
-  // Clean empty state when no featured items have been published yet
+  // Carga inicial real (sin caché): skeleton, nunca el mensaje de vacío.
+  if (isLoading && slidesCount === 0) {
+    return <FeaturedCarouselSkeleton />;
+  }
+
+  // Empty state only when the API has confirmed there are no featured items.
   if (slidesCount === 0) {
     return (
       <div
@@ -275,49 +386,73 @@ export default function FeaturedCarousel({
               ref={railRef}
               className="flex h-full w-full"
               style={{
-                transform: `translateX(calc(-${railIndexRef.current * 100}% + ${dragOffset}px))`,
+                transform: `translateX(calc(-${railPosition * 100}% + ${dragOffset}px))`,
                 transition: isDragging
                   ? "none"
                   : `transform ${TRANSITION_MS}ms cubic-bezier(0.4, 0, 0.2, 1)`,
                 willChange: "transform",
               }}
             >
-              {slides.map((item, index) => (
-                <div
-                  key={`rail-${index}`}
-                  className="relative h-full w-full shrink-0 overflow-hidden group"
-                  onClick={() => openPhoto(item)}
-                >
-                  {/* Resplandor ambiental: la misma foto muy desenfocada aporta
-                      el color del tapizado detrás del cristal */}
-                  <img
-                    src={optimizeCloudinaryUrl(item.imageUrl, 900)}
-                    alt=""
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-30 blur-2xl saturate-150 select-none"
-                    loading={index === 0 ? "eager" : "lazy"}
-                    draggable={false}
-                  />
+              {slides.map((item, index) => {
+                // El rail empieza en la segunda copia (índice slidesCount): esa
+                // es la foto visible al abrir. Debe cargarse ya y con prioridad
+                // alta para que el Hero no parpadee.
+                const isInitialSlide =
+                  index === (slidesCount > 1 ? slidesCount : 0);
 
-                  {/* Cristal esmerilado: el fondo translúcido + desenfoque deja
-                      ver el resplandor sin competir con la foto principal */}
-                  <div className="relative flex h-full w-full items-center justify-center overflow-hidden border border-white/15 bg-white/[0.05] backdrop-blur-xl">
-                    {/* Highlight superior y viñeta suave con tinte del tema */}
-                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/10 via-transparent to-primary/10" />
-                    <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-white/30" />
-
-                    {/* Foto completa: object-contain evita recortar cabeceras,
-                        costuras o bordes importantes del tapizado */}
+                return (
+                  <div
+                    key={`rail-${index}`}
+                    className="relative h-full w-full shrink-0 overflow-hidden group"
+                    onClick={() => openPhoto(item)}
+                  >
+                    {/* Resplandor ambiental: la misma foto muy desenfocada aporta
+                        el color del tapizado detrás del cristal */}
                     <img
-                      src={optimizeCloudinaryUrl(item.imageUrl, 900)}
-                      alt={`${item.title} — ${categoryLabel(item.category)} en Bucaramanga`}
-                      className="relative z-10 block h-full w-full max-h-full max-w-full object-contain object-center select-none"
-                      loading={index === 0 ? "eager" : "lazy"}
+                      src={optimizeCloudinaryUrl(item.imageUrl, HERO_AMBIENT_WIDTH)}
+                      alt=""
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-30 blur-2xl saturate-150 select-none"
+                      loading={isInitialSlide ? "eager" : "lazy"}
+                      fetchPriority="low"
+                      decoding="async"
                       draggable={false}
+                      onError={event => {
+                        const image = event.currentTarget;
+                        if (image.dataset.fallback === "original") return;
+                        image.dataset.fallback = "original";
+                        image.src = item.imageUrl;
+                      }}
                     />
+
+                    {/* Cristal esmerilado: el fondo translúcido + desenfoque deja
+                        ver el resplandor sin competir con la foto principal */}
+                    <div className="relative flex h-full w-full items-center justify-center overflow-hidden border border-white/15 bg-white/[0.05] backdrop-blur-xl">
+                      {/* Highlight superior y viñeta suave con tinte del tema */}
+                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/10 via-transparent to-primary/10" />
+                      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-white/30" />
+
+                      {/* Foto completa: object-contain evita recortar cabeceras,
+                          costuras o bordes importantes del tapizado */}
+                      <img
+                        src={optimizeCloudinaryUrl(item.imageUrl, HERO_IMAGE_WIDTH)}
+                        alt={`${item.title} — ${categoryLabel(item.category)} en Bucaramanga`}
+                        className="relative z-10 block h-full w-full max-h-full max-w-full object-contain object-center select-none"
+                        loading={isInitialSlide ? "eager" : "lazy"}
+                        fetchPriority={isInitialSlide ? "high" : "low"}
+                        decoding="async"
+                        draggable={false}
+                        onError={event => {
+                          const image = event.currentTarget;
+                          if (image.dataset.fallback === "original") return;
+                          image.dataset.fallback = "original";
+                          image.src = item.imageUrl;
+                        }}
+                      />
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>

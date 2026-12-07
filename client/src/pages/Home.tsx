@@ -9,6 +9,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import BackgroundParticles from "@/components/BackgroundParticles";
 import FeaturedCarousel from "@/components/FeaturedCarousel";
 import { readSavedFavorites, toggleSavedFavorite } from "@/lib/favorites";
+import {
+  readFeaturedCache,
+  writeFeaturedCache,
+  type FeaturedCacheItem,
+} from "@/lib/featuredCache";
 import { Link } from "wouter";
 import {
   Sun,
@@ -131,7 +136,22 @@ export default function Home() {
 
   // Featured items for Hero Carousel: solo los trabajos reales marcados como
   // destacados (featured = 1), independientes de los filtros del catálogo.
-  const { data: featuredItems } = trpc.catalog.featured.useQuery();
+  const { data: featuredItems, isLoading: isFeaturedLoading } =
+    trpc.catalog.featured.useQuery(undefined, { staleTime: 60_000 });
+
+  // Caché instantánea: en una recarga (F5) el Hero pinta de inmediato la última
+  // copia guardada mientras la API se revalida en segundo plano. Cuando llega
+  // la respuesta real, esa manda y actualiza la caché (o la borra si está vacía).
+  const [cachedFeaturedItems] = useState<FeaturedCacheItem[]>(() =>
+    readFeaturedCache()
+  );
+  const heroItems = featuredItems ?? cachedFeaturedItems;
+  const isHeroLoading = isFeaturedLoading && heroItems.length === 0;
+
+  useEffect(() => {
+    if (featuredItems) writeFeaturedCache(featuredItems);
+  }, [featuredItems]);
+
   const visibleCatalogItems = (
     showFavorites
       ? catalogItems?.filter(item => favoriteIds.includes(item.id))
@@ -521,7 +541,8 @@ export default function Home() {
 
                   {/* Carrusel Automático de Trabajos Destacados Reales */}
                   <FeaturedCarousel
-                    items={featuredItems}
+                    items={heroItems}
+                    isLoading={isHeroLoading}
                     onSelectPhoto={setActiveItem}
                   />
                 </div>

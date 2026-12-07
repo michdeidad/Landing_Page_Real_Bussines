@@ -16,6 +16,13 @@ import { ObjectStorageError, storageDelete, storagePut } from "./storage";
 export { verifyAdminSecretHash } from "./_core/adminAuth";
 
 /**
+ * Tamaño máximo del archivo ya optimizado en el navegador (8 MB). El JSON en
+ * base64 ocupa ~4/3, por eso el límite del body es 12 MB.
+ */
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+const MAX_IMAGE_DATA_CHARS = 11_500_000;
+
+/**
  * Resolves the final public image URL for a catalog item.
  * Accepts an already-hosted URL (kept as-is) or a base64 upload that is sent
  * to Cloudinary (primary), the S3-compatible bucket (secondary) or the local
@@ -49,6 +56,17 @@ async function resolveCatalogImageUrl(
       });
     }
     const imageBuffer = Buffer.from(base64Payload, "base64");
+
+    // Límite explícito tras la compresión del cliente: evita que una petición
+    // enorme consuma la RAM de Render. 8 MB es el máximo del archivo ya optimizado.
+    if (imageBuffer.byteLength > MAX_IMAGE_BYTES) {
+      throw new TRPCError({
+        code: "PAYLOAD_TOO_LARGE",
+        message:
+          "La imagen supera el límite de 8 MB tras la optimización. Vuelve a seleccionarla para comprimirla de nuevo.",
+      });
+    }
+
     const isJpeg =
       contentType === "image/jpeg" &&
       imageBuffer.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]));
@@ -63,13 +81,12 @@ async function resolveCatalogImageUrl(
       imageBuffer.subarray(8, 12).toString() === "WEBP";
     if (
       imageBuffer.byteLength === 0 ||
-      imageBuffer.byteLength > 5 * 1024 * 1024 ||
       !(isJpeg || isPng || isWebp)
     ) {
       throw new TRPCError({
         code: "BAD_REQUEST",
         message:
-          "El contenido de la imagen no coincide con un JPG, PNG o WEBP válido de máximo 5 MB.",
+          "El contenido de la imagen no coincide con un JPG, PNG o WEBP válido.",
       });
     }
     const extension = contentType.split("/")[1].replace("jpeg", "jpg");
@@ -218,7 +235,7 @@ export const appRouter = router({
               "URL de imagen no permitida."
             )
             .optional(),
-          imageData: z.string().max(8_000_000).optional(),
+          imageData: z.string().max(MAX_IMAGE_DATA_CHARS).optional(),
           category: z.enum([
             "asientos",
             "volantes",
@@ -290,7 +307,7 @@ export const appRouter = router({
               "URL de imagen no permitida."
             )
             .optional(),
-          imageData: z.string().max(8_000_000).optional(),
+          imageData: z.string().max(MAX_IMAGE_DATA_CHARS).optional(),
           category: z.enum([
             "asientos",
             "volantes",
