@@ -4,7 +4,7 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import BackgroundParticles from "@/components/BackgroundParticles";
 import FeaturedCarousel from "@/components/FeaturedCarousel";
@@ -61,6 +61,17 @@ const NAV_LINKS: Array<{ href: string; label: string; icon?: boolean }> = [
   { href: "#contacto", label: "Ubicación" },
 ];
 
+/** Marca la entrada de historial que añadimos al abrir el visor ampliado. */
+const LIGHTBOX_HISTORY_KEY = "forrosDynamicLightbox";
+
+/** Fecha de subida en milisegundos, sea Date o texto según la serialización. */
+function uploadedAt(item: { createdAt?: unknown }): number {
+  const value = item.createdAt;
+  if (value instanceof Date) return value.getTime();
+  const time = new Date(String(value)).getTime();
+  return Number.isNaN(time) ? 0 : time;
+}
+
 export default function Home() {
   const { theme, toggleTheme } = useTheme();
 
@@ -113,6 +124,93 @@ export default function Home() {
   const [activeItem, setActiveItem] = useState<any | null>(null);
   const [favoriteIds, setFavoriteIds] = useState<number[]>([]);
   const [showFavorites, setShowFavorites] = useState(false);
+  // El inicio muestra solo 3 trabajos; este estado abre la galería completa.
+  const [showFullCatalog, setShowFullCatalog] = useState(false);
+
+  // Franja decorativa de capas: se desplaza suavemente al hacer scroll.
+  const catalogDepthRef = useRef<HTMLDivElement | null>(null);
+
+  // Entrada de historial propia del visor: mientras esté activa, el gesto
+  // "atrás" del móvil cierra solo el lightbox y no abandona la página.
+  const lightboxHistoryRef = useRef(false);
+
+  const openLightbox = useCallback((item: any) => {
+    if (!lightboxHistoryRef.current) {
+      const currentState = window.history.state;
+      const nextState =
+        currentState && typeof currentState === "object"
+          ? { ...currentState }
+          : {};
+      nextState[LIGHTBOX_HISTORY_KEY] = true;
+      window.history.pushState(nextState, "");
+      lightboxHistoryRef.current = true;
+    }
+    setActiveItem(item);
+  }, []);
+
+  const closeLightbox = useCallback(() => {
+    setActiveItem(null);
+    // Si la entrada la creamos nosotros, la retiramos para no dejar pasos
+    // extra en el historial. El popstate resultante se ignora porque la marca
+    // ya está desactivada.
+    if (lightboxHistoryRef.current) {
+      lightboxHistoryRef.current = false;
+      window.history.back();
+    }
+  }, []);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      if (!lightboxHistoryRef.current) return;
+      lightboxHistoryRef.current = false;
+      setActiveItem(null);
+    };
+
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  // Profundidad sutil: cada capa de la franja sube a distinta velocidad al
+  // hacer scroll. Solo mueve decoración con transform, no afecta al layout.
+  useEffect(() => {
+    const band = catalogDepthRef.current;
+    if (!band) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const layers = Array.from(
+      band.querySelectorAll<HTMLElement>("[data-depth-layer]")
+    );
+    let frame = 0;
+
+    const paint = () => {
+      frame = 0;
+      const rect = band.getBoundingClientRect();
+      const viewport = window.innerHeight || 1;
+      const progress = Math.max(
+        0,
+        Math.min(1, (viewport - rect.top) / (viewport + rect.height))
+      );
+      const shift = (progress - 0.5) * 2;
+
+      layers.forEach((layer, index) => {
+        const depth = (index + 1) * 7;
+        layer.style.transform = `translate3d(0, ${(shift * depth).toFixed(2)}px, 0)`;
+      });
+    };
+
+    const requestPaint = () => {
+      if (!frame) frame = window.requestAnimationFrame(paint);
+    };
+
+    paint();
+    window.addEventListener("scroll", requestPaint, { passive: true });
+    window.addEventListener("resize", requestPaint);
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", requestPaint);
+      window.removeEventListener("resize", requestPaint);
+    };
+  }, []);
 
   useEffect(() => {
     setFavoriteIds(readSavedFavorites().map(favorite => favorite.itemId));
@@ -161,6 +259,26 @@ export default function Home() {
       selectedTapeteType === "all" || item.tapeteType === selectedTapeteType
   );
 
+  // Vista previa compacta: los 3 trabajos subidos más recientemente.
+  const previewCatalogItems = React.useMemo(() => {
+    const items = (catalogItems ?? []).filter(
+      item =>
+        selectedTapeteType === "all" || item.tapeteType === selectedTapeteType
+    );
+    return [...items].sort((a, b) => uploadedAt(b) - uploadedAt(a)).slice(0, 3);
+  }, [catalogItems, selectedTapeteType]);
+
+  // La galería completa se abre con el botón o al aplicar cualquier filtro.
+  const catalogFiltersActive =
+    showFavorites ||
+    selectedCategory !== "all" ||
+    selectedStyle !== "all" ||
+    selectedTapeteType !== "all";
+  const isCatalogExpanded = showFullCatalog || catalogFiltersActive;
+  const displayedCatalogItems = isCatalogExpanded
+    ? visibleCatalogItems
+    : previewCatalogItems;
+
   const handleFavoriteToggle = (item: any) => {
     const result = toggleSavedFavorite({
       itemId: item.id,
@@ -201,10 +319,11 @@ export default function Home() {
   };
 
   /**
-   * Lleva al catálogo aplicando la categoría indicada y limpiando los demás
-   * filtros, para que el visitante vea exactamente lo que pidió.
+   * Lleva al catálogo completo aplicando la categoría indicada y limpiando
+   * los demás filtros, para que el visitante vea exactamente lo que pidió.
    */
   const goToCatalogCategory = (categoryId: string) => {
+    setShowFullCatalog(true);
     setSelectedCategory(categoryId);
     setSelectedStyle("all");
     setSelectedTapeteType("all");
@@ -214,8 +333,28 @@ export default function Home() {
       ?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
+  /** Abre la galería completa y vuelve al inicio de la sección. */
+  const openFullCatalog = () => {
+    setShowFullCatalog(true);
+    document
+      .getElementById("catalogo")
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  /** Regresa a la vista previa de 3 trabajos y limpia los filtros. */
+  const collapseCatalog = () => {
+    setShowFullCatalog(false);
+    setSelectedCategory("all");
+    setSelectedStyle("all");
+    setSelectedTapeteType("all");
+    setShowFavorites(false);
+    document
+      .getElementById("catalogo")
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   return (
-    <div className="min-h-screen bg-background text-foreground transition-colors duration-300 relative selection:bg-primary selection:text-white w-full overflow-x-hidden overflow-x-clip">
+    <div className="min-h-screen bg-background text-foreground transition-colors duration-300 relative selection:bg-primary selection:text-white w-full overflow-x-clip">
       {/* Background Particles Canvas with Balanced Sporty Reddish Gradients across 100% viewport */}
       <BackgroundParticles />
 
@@ -543,7 +682,7 @@ export default function Home() {
                   <FeaturedCarousel
                     items={heroItems}
                     isLoading={isHeroLoading}
-                    onSelectPhoto={setActiveItem}
+                    onSelectPhoto={openLightbox}
                   />
                 </div>
               </div>
@@ -718,8 +857,29 @@ export default function Home() {
         {/* ========================================================= */}
         <section
           id="catalogo"
-          className="py-20 md:py-28 scroll-mt-20 border-t border-border/50 bg-secondary/10 w-full"
+          className="relative py-20 md:py-28 scroll-mt-20 bg-secondary/10 w-full"
         >
+          {/* Transición en capas: la galería parece una hoja que se desliza
+              sobre el bloque anterior. Solo es decoración y se mueve con el
+              scroll, sin tocar el layout ni las fotografías. */}
+          <div
+            ref={catalogDepthRef}
+            aria-hidden="true"
+            className="pointer-events-none relative -mt-4 sm:-mt-6 mb-5 sm:mb-6 h-12 sm:h-14 w-full overflow-x-clip"
+          >
+            <div
+              data-depth-layer
+              className="absolute inset-x-3 sm:inset-x-8 top-0 h-10 rounded-b-[2rem] border-b border-primary/20 bg-gradient-to-b from-transparent via-card/35 to-secondary/20 will-change-transform"
+            />
+            <div
+              data-depth-layer
+              className="absolute inset-x-8 sm:inset-x-20 top-2 h-8 rounded-b-[1.75rem] border-b border-primary/30 bg-gradient-to-b from-transparent to-primary/[0.07] will-change-transform"
+            />
+            <div
+              data-depth-layer
+              className="absolute inset-x-14 sm:inset-x-32 top-4 h-6 rounded-b-[1.5rem] border-b border-white/10 bg-primary/[0.04] will-change-transform"
+            />
+          </div>
           <div className="mx-auto w-full max-w-[1440px] px-5 sm:px-8 lg:px-12 2xl:px-16">
             {/* Catalog Header */}
             <div className="flex flex-col md:flex-row md:items-end justify-between mb-10 gap-4">
@@ -762,8 +922,9 @@ export default function Home() {
               </div>
             </div>
 
-            {/* Smart Filters Bar */}
-            <div className="space-y-5 mb-10 p-6 sm:p-7 rounded-2xl bg-card border border-border shadow-sm">
+            {/* Smart Filters Bar (solo en la galería completa) */}
+            {isCatalogExpanded && (
+              <div className="space-y-5 mb-10 p-6 sm:p-7 rounded-2xl bg-card border border-border shadow-sm">
               {/* Filter Row 1: By Element */}
               <div>
                 <span className="text-sm lg:text-base font-mono uppercase tracking-wider text-muted-foreground block mb-2.5 flex items-center font-semibold">
@@ -845,10 +1006,29 @@ export default function Home() {
                   </div>
                 </div>
               )}
-            </div>
+              </div>
+            )}
+
+            {!isCatalogExpanded && (
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+                <p className="flex items-center gap-2 font-mono text-xs sm:text-sm uppercase tracking-wider text-muted-foreground">
+                  <Sparkles className="h-4 w-4 text-primary" />
+                  Vista previa · 3 trabajos más recientes
+                </p>
+                <button
+                  type="button"
+                  onClick={openFullCatalog}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-card px-3.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/10"
+                >
+                  Ver todos
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+
             {isLoading ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
-                {[1, 2, 3, 4, 5, 6].map(i => (
+                {(isCatalogExpanded ? [1, 2, 3, 4, 5, 6] : [1, 2, 3]).map(i => (
                   <div key={i} className="space-y-3">
                     <Skeleton className="h-56 w-full rounded-2xl" />
                     <Skeleton className="h-5 w-3/4" />
@@ -856,9 +1036,11 @@ export default function Home() {
                   </div>
                 ))}
               </div>
-            ) : visibleCatalogItems && visibleCatalogItems.length > 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
-                {visibleCatalogItems.map(item => (
+            ) : displayedCatalogItems &&
+              displayedCatalogItems.length > 0 ? (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
+                  {displayedCatalogItems.map(item => (
                   <Card
                     key={item.id}
                     className="cyber-panel overflow-hidden rounded-2xl border-border bg-card flex flex-col justify-between group shadow-sm hover:shadow-xl transition-all"
@@ -867,7 +1049,7 @@ export default function Home() {
                         recorta y el espacio sobrante conserva el color de la foto */}
                     <div
                       className="relative aspect-4/3 w-full overflow-hidden cursor-pointer bg-slate-950/45"
-                      onClick={() => setActiveItem(item)}
+                      onClick={() => openLightbox(item)}
                     >
                       {/* Resplandor ambiental con la misma foto desenfocada */}
                       <img
@@ -943,7 +1125,7 @@ export default function Home() {
                             type="button"
                             variant="outline"
                             size="sm"
-                            onClick={() => setActiveItem(item)}
+                            onClick={() => openLightbox(item)}
                             className="flex-1 border-primary/30 text-primary hover:bg-primary/10"
                           >
                             <Eye className="w-4 h-4 mr-1.5" />
@@ -988,8 +1170,46 @@ export default function Home() {
                       </div>
                     </div>
                   </Card>
-                ))}
-              </div>
+                  ))}
+                </div>
+
+                {!isCatalogExpanded && (
+                  <div className="relative mt-10 sm:mt-12 overflow-hidden rounded-3xl border border-primary/25 bg-gradient-to-br from-card via-card to-primary/[0.08] px-6 py-8 sm:px-10 sm:py-10 text-center shadow-[0_24px_70px_-40px_rgba(0,0,0,0.95)]">
+                    <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/60 to-transparent" />
+                    <p className="font-mono text-[11px] sm:text-xs font-bold uppercase tracking-[0.22em] text-primary">
+                      Galería completa
+                    </p>
+                    <p className="mx-auto mt-3 max-w-xl text-sm sm:text-base leading-relaxed text-muted-foreground">
+                      Hay muchos más trabajos en el taller. Abre el catálogo
+                      completo para verlos todos y filtrar por elemento, estilo
+                      o tipo de tapete.
+                    </p>
+                    <Button
+                      type="button"
+                      onClick={openFullCatalog}
+                      className="mt-6 h-auto whitespace-normal rounded-xl px-6 py-3 text-xs sm:text-sm font-heading font-bold uppercase shadow-[0_0_25px_rgba(255,30,39,0.3)]"
+                    >
+                      <Layers className="mr-2 h-4 w-4" />
+                      Explorar catálogo completo
+                      <ArrowRight className="ml-2 h-4 w-4" />
+                    </Button>
+                  </div>
+                )}
+
+                {isCatalogExpanded && (
+                  <div className="mt-10 flex justify-center">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={collapseCatalog}
+                      className="rounded-xl border-border"
+                    >
+                      <ChevronLeft className="mr-2 h-4 w-4" />
+                      Volver a la vista previa
+                    </Button>
+                  </div>
+                )}
+              </>
             ) : (
               /* Clean Empty State without mock or broken images */
               <div className="text-center py-16 px-6 bg-card/60 backdrop-blur rounded-2xl border border-dashed border-border max-w-2xl mx-auto shadow-sm">
@@ -1835,13 +2055,26 @@ export default function Home() {
       {/* ========================================================= */}
       <Dialog
         open={!!activeItem}
-        onOpenChange={open => !open && setActiveItem(null)}
+        onOpenChange={open => {
+          if (!open) closeLightbox();
+        }}
       >
         <DialogContent
           className="max-w-4xl sm:max-w-4xl gap-0 p-0 max-h-[calc(100vh-2rem)] overflow-y-auto overflow-x-hidden bg-card border-border"
           overlayClassName="bg-black/70 backdrop-blur-[2px]"
           aria-describedby={undefined}
+          showCloseButton={false}
         >
+          {/* Cierre táctil: 44×44 px, alto contraste y cristal oscuro para que
+              se vea sobre fotos claras sin alterar el resto del modal. */}
+          <DialogClose
+            aria-label="Cerrar vista ampliada"
+            title="Cerrar"
+            className="absolute right-3 top-3 z-20 inline-flex h-11 w-11 touch-manipulation select-none items-center justify-center rounded-full border border-white/25 bg-slate-950/70 text-white shadow-[0_4px_20px_rgba(0,0,0,0.5)] backdrop-blur-xl transition-colors hover:border-primary/60 hover:bg-primary/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 active:scale-95 sm:right-4 sm:top-4"
+          >
+            <X className="h-5 w-5" aria-hidden="true" />
+          </DialogClose>
+
           {activeItem && (
             <div className="flex min-w-0 flex-col md:flex-row">
               {/* Foto completa: la caja no fija relación de aspecto (aspect-ratio
@@ -1859,7 +2092,7 @@ export default function Home() {
               {/* Detalles: todo el texto vive aquí, fuera de la foto */}
               <div className="min-w-0 md:w-2/5 p-6 sm:p-8 flex flex-col justify-between">
                 <div>
-                  <div className="flex flex-wrap items-center gap-2 mb-3">
+                  <div className="flex flex-wrap items-center gap-2 mb-3 pr-12">
                     {activeItem.featured === 1 && (
                       <Badge className="text-xs sm:text-sm bg-primary text-white font-semibold px-2.5 py-0.5">
                         ★ Trabajo Destacado
